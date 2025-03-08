@@ -1,12 +1,13 @@
 #include <iostream>
 #include <chrono>
 #include <thread>
-#include "Database.h"
-#include "Hasher.h"
-#include "FileScanner.h"
-#include "Alert.h"
+#include "Database.hpp"
+#include "Hasher.hpp"
+#include "FileScanner.hpp"
+#include "Alert.hpp"
 #include <filesystem>
 #include <ctime>
+#include <vector>
 
 // Helper function to get last modified time as a string
 std::string getLastModified(const std::string &filePath) {
@@ -44,13 +45,30 @@ void scanDirectory(Database &db, const std::string &directory) {
     std::cout << "Scanning complete for directory: " << directory << std::endl;
 }
 
+void reportStatus(Database &db) {
+    auto records = db.getAllRecords();
+    if (records.empty()) {
+        std::cout << "No records found in the database." << std::endl;
+    } else {
+        std::cout << "Current file records:" << std::endl;
+        for (const auto &record : records) {
+            std::cout << "Path: " << record.path << std::endl;
+            std::cout << "Hash: " << record.hash << std::endl;
+            std::cout << "Last Modified: " << record.last_modified << std::endl;
+            std::cout << "----------------------------------------" << std::endl;
+        }
+    }
+}
+
 int main(int argc, char* argv[]) {
-    if(argc < 2) {
+    if (argc < 2) {
         std::cout << "Usage: fim <command> [options]" << std::endl;
         std::cout << "Commands:" << std::endl;
         std::cout << "  init                 Initialize the database" << std::endl;
         std::cout << "  scan <directory>     Scan the given directory for file changes" << std::endl;
         std::cout << "  monitor <directory>  Continuously monitor a directory (scans every 10 seconds)" << std::endl;
+        std::cout << "  report               Show current file records" << std::endl;
+        std::cout << "  reset                Reset the database (drop and reinitialize)" << std::endl;
         return 1;
     }
     
@@ -60,7 +78,7 @@ int main(int argc, char* argv[]) {
     if (command == "init") {
         initializeDatabase(db);
     } else if (command == "scan") {
-        if(argc < 3) {
+        if (argc < 3) {
             std::cerr << "Please provide a directory to scan." << std::endl;
             return 1;
         }
@@ -68,7 +86,7 @@ int main(int argc, char* argv[]) {
         initializeDatabase(db);
         scanDirectory(db, directory);
     } else if (command == "monitor") {
-        if(argc < 3) {
+        if (argc < 3) {
             std::cerr << "Please provide a directory to monitor." << std::endl;
             return 1;
         }
@@ -77,6 +95,15 @@ int main(int argc, char* argv[]) {
         while (true) {
             scanDirectory(db, directory);
             std::this_thread::sleep_for(std::chrono::seconds(10)); // scan every 10 seconds
+        }
+    } else if (command == "report") {
+        initializeDatabase(db);
+        reportStatus(db);
+    } else if (command == "reset") {
+        if (db.reset()) {
+            std::cout << "Database has been reset." << std::endl;
+        } else {
+            std::cerr << "Failed to reset the database." << std::endl;
         }
     } else {
         std::cerr << "Unknown command: " << command << std::endl;

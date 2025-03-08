@@ -1,5 +1,6 @@
-#include "Database.h"
+#include "Database.hpp"
 #include <iostream>
+#include <sstream>
 
 Database::Database(const std::string &dbPath) : db(nullptr), dbPath(dbPath) {
     if (sqlite3_open(dbPath.c_str(), &db) != SQLITE_OK) {
@@ -67,4 +68,32 @@ bool Database::fileExists(const std::string &filePath, std::string &storedHash) 
     }
     sqlite3_finalize(stmt);
     return exists;
+}
+
+std::vector<FileRecord> Database::getAllRecords() {
+    std::vector<FileRecord> records;
+    std::string sql = "SELECT path, hash, last_modified FROM files;";
+    sqlite3_stmt *stmt;
+    int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
+    if (rc != SQLITE_OK) {
+        std::cerr << "Failed to prepare statement: " << sqlite3_errmsg(db) << std::endl;
+        return records;
+    }
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        FileRecord record;
+        record.path = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        record.hash = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+        record.last_modified = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2));
+        records.push_back(record);
+    }
+    sqlite3_finalize(stmt);
+    return records;
+}
+
+bool Database::reset() {
+    std::string sql = "DROP TABLE IF EXISTS files;";
+    if (!executeSQL(sql)) {
+        return false;
+    }
+    return init();
 }

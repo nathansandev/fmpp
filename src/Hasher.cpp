@@ -1,4 +1,4 @@
-#include "Hasher.h"
+#include "Hasher.hpp"
 #include <openssl/evp.h>
 #include <fstream>
 #include <sstream>

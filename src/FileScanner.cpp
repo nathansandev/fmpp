@@ -1,4 +1,4 @@
-#include "FileScanner.h"
+#include "FileScanner.hpp"
 #include <filesystem>
 #include <vector>
 
