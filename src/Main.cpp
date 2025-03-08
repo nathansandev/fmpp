@@ -1,6 +1,9 @@
 #include <iostream>
 #include <chrono>
 #include <thread>
+#include <fstream>
+#include <sstream>
+#include <map>
 #include "Database.hpp"
 #include "Hasher.hpp"
 #include "FileScanner.hpp"
@@ -8,6 +11,10 @@
 #include <filesystem>
 #include <ctime>
 #include <vector>
+
+#ifndef FMPP_VERSION
+#define FMPP_VERSION "1.0" // Default version if not set by CMake
+#endif
 
 namespace fs = std::filesystem;
 
@@ -20,9 +27,47 @@ std::string getLastModified(const std::string &filePath) {
     return std::string(std::ctime(&cftime));
 }
 
+struct Config {
+    std::string dbPath = "fmpp.db";
+    std::string monitorDir;
+    std::vector<std::string> excludePatterns;
+    int interval = 10;
+
+    void loadFromFile(const std::string &filePath) {
+        std::ifstream file(filePath);
+        if (!file.is_open()) {
+            std::cerr << "Warning: Could not open config file: " << filePath << ". Using defaults." << std::endl;
+            return;
+        }
+        std::string line;
+        while (std::getline(file, line)) {
+            // Skip comments and empty lines
+            if (line.empty() || line[0] == '#') continue;
+            std::istringstream iss(line);
+            std::string key, value;
+            if (std::getline(iss, key, '=') && std::getline(iss, value)) {
+                if (key == "db_path") {
+                    dbPath = value;
+                } else if (key == "monitor_dir") {
+                    monitorDir = value;
+                } else if (key == "exclude") {
+                    std::istringstream valueStream(value);
+                    std::string pattern;
+                    while (std::getline(valueStream, pattern, ',')) {
+                        if (!pattern.empty()) excludePatterns.push_back(pattern);
+                    }
+                } else if (key == "interval") {
+                    interval = std::stoi(value);
+                }
+            }
+        }
+        file.close();
+    }
+};
+
 void initializeDatabase(Database &db) {
     if (db.init()) {
-        std::cout << "Database initialized successfully." << std::endl;
+        // std::cout << "Database initialized successfully." << std::endl;
     } else {
         std::cerr << "Database initialization failed." << std::endl;
     }
@@ -53,6 +98,8 @@ void checkPath(Database &db, const std::string &path) {
         if (db.fileExists(path, storedHash)) {
             if (storedHash != newHash) {
                 std::cout << "File changed: " << path << std::endl;
+            } else {
+                std::cout << "File unchanged: " << path << std::endl;
             }
         } else {
             std::cout << "File not monitored: " << path << std::endl;
@@ -81,32 +128,69 @@ void reportStatus(Database &db) {
     }
 }
 
+void printHelp() {
+    std::cout << "Usage: fmpp [OPTIONS] <command> [command-options]\n"
+              << "File Monitoring and Protection Program\n\n"
+              << "Options:\n"
+              << "  --help              Display this help message and exit\n"
+              << "  --version           Display version information and exit\n"
+              << "  --config <file>     Specify a custom config file (default: /etc/fmpp/fmpp.conf)\n"
+              << "  --db <file>         Override the database path from the config file\n\n"
+              << "Commands:\n"
+              << "  init                Initialize the database\n"
+              << "  scan <directory> [--exclude <pattern>]...\n"
+              << "                      Scan the given directory for file changes\n"
+              << "  monitor [directory] [--exclude <pattern>]... [--interval <seconds>]\n"
+              << "                      Continuously monitor a directory\n"
+              << "  check <file_or_dir> Check the integrity of a file or directory\n"
+              << "  report              Show current file records\n"
+              << "  reset               Reset the database (drop and reinitialize)\n";
+}
+
+void printVersion() {
+    std::cout << "fmpp version " << FMPP_VERSION << "\n";
+}
+
 int main(int argc, char* argv[]) {
-    std::string dbPath = "fmpp.db";
+    Config config;
+    std::string configFile = "/etc/fmpp/fmpp.conf";
+    config.loadFromFile(configFile); // Load defaults from config file
+
     int argIndex = 1;
 
-    if (argc > 2 && std::string(argv[1]) == "--db") {
-        dbPath = argv[2];
+    // Check for --help or --version as the first argument
+    if (argc > 1 && std::string(argv[1]) == "--help") {
+        printHelp();
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--version") {
+        printVersion();
+        return 0;
+    }
+
+    // Parse --config if present
+    if (argc > 2 && std::string(argv[1]) == "--config") {
+        configFile = argv[2];
+        config.loadFromFile(configFile);
         argIndex = 3;
-    } else if (argc > 1 && std::string(argv[1]) == "--db") {
-        std::cerr << "Missing database file after --db" << std::endl;
+    } else if (argc > 1 && std::string(argv[1]) == "--config") {
+        std::cerr << "Missing config file path after --config" << std::endl;
         return 1;
     }
 
+    // Parse --db if present, overriding config
+    if (argIndex + 1 < argc && std::string(argv[argIndex]) == "--db") {
+        config.dbPath = argv[argIndex + 1];
+        argIndex += 2;
+    }
+
     if (argIndex >= argc) {
-        std::cout << "Usage: fim [--db <database_file>] <command> [options]" << std::endl;
-        std::cout << "Commands:" << std::endl;
-        std::cout << "  init                 Initialize the database" << std::endl;
-        std::cout << "  scan <directory> [--exclude <pattern>]...   Scan the given directory for file changes, excluding patterns" << std::endl;
-        std::cout << "  monitor <directory> [--exclude <pattern>]... [--interval <seconds>]  Continuously monitor a directory" << std::endl;
-        std::cout << "  check <file_or_directory>    Check the integrity of a file or directory" << std::endl;
-        std::cout << "  report               Show current file records" << std::endl;
-        std::cout << "  reset                Reset the database (drop and reinitialize)" << std::endl;
+        printHelp();
         return 1;
     }
 
     std::string command = argv[argIndex];
-    Database db(dbPath);
+    Database db(config.dbPath);
 
     if (command == "init") {
         initializeDatabase(db);
@@ -116,7 +200,7 @@ int main(int argc, char* argv[]) {
             return 1;
         }
         std::string directory = argv[argIndex + 1];
-        std::vector<std::string> excludePatterns;
+        std::vector<std::string> excludePatterns = config.excludePatterns;
         for (int i = argIndex + 2; i < argc; i += 2) {
             if (i + 1 < argc && std::string(argv[i]) == "--exclude") {
                 excludePatterns.push_back(argv[i + 1]);
@@ -128,14 +212,14 @@ int main(int argc, char* argv[]) {
         initializeDatabase(db);
         scanDirectory(db, directory, excludePatterns);
     } else if (command == "monitor") {
-        if (argIndex + 1 >= argc) {
-            std::cerr << "Please provide a directory to monitor." << std::endl;
-            return 1;
+        std::string directory = config.monitorDir;
+        std::vector<std::string> excludePatterns = config.excludePatterns;
+        int interval = config.interval;
+        if (argIndex + 1 < argc && argv[argIndex + 1][0] != '-') {
+            directory = argv[argIndex + 1];
+            argIndex++;
         }
-        std::string directory = argv[argIndex + 1];
-        std::vector<std::string> excludePatterns;
-        int interval = 10;
-        for (int i = argIndex + 2; i < argc; ) {
+        for (int i = argIndex + 1; i < argc; ) {
             if (std::string(argv[i]) == "--exclude" && i + 1 < argc) {
                 excludePatterns.push_back(argv[i + 1]);
                 i += 2;
@@ -146,6 +230,10 @@ int main(int argc, char* argv[]) {
                 std::cerr << "Unknown option: " << argv[i] << std::endl;
                 return 1;
             }
+        }
+        if (directory.empty()) {
+            std::cerr << "Please provide a directory to monitor or set monitor_dir in config." << std::endl;
+            return 1;
         }
         initializeDatabase(db);
         while (true) {
@@ -171,6 +259,7 @@ int main(int argc, char* argv[]) {
         }
     } else {
         std::cerr << "Unknown command: " << command << std::endl;
+        printHelp();
         return 1;
     }
     
