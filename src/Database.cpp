@@ -1,0 +1,70 @@
+#include "Database.h"
+#include <iostream>
+
+Database::Database(const std::string &dbPath) : db(nullptr), dbPath(dbPath) {
+    if (sqlite3_open(dbPath.c_str(), &db) != SQLITE_OK) {
+        std::cerr << "Can't open database: " << sqlite3_errmsg(db) << std::endl;
+        db = nullptr;
+    }
+}
+
+Database::~Database() {
+    if(db) {
+        sqlite3_close(db);
+    }
+}
+
+bool Database::executeSQL(const std::string &sql) {
+    char *errMsg = nullptr;
+    int rc = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &errMsg);
+    if (rc != SQLITE_OK) {
+        std::cerr << "SQL error: " << errMsg << std::endl;
+        sqlite3_free(errMsg);
+        return false;
+    }
+    return true;
+}
+
+bool Database::init() {
+    // Create table for file metadata if it does not exist
+    std::string sql = "CREATE TABLE IF NOT EXISTS files ("
+                      "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                      "path TEXT UNIQUE,"
+                      "hash TEXT,"
+                      "last_modified TEXT"
+                      ");";
+    return executeSQL(sql);
+}
+
+bool Database::insertOrUpdateFile(const std::string &filePath, const std::string &hash, const std::string &lastModified) {
+    // Try to update existing record
+    std::string sql = "UPDATE files SET hash = '" + hash + "', last_modified = '" + lastModified +
+                      "' WHERE path = '" + filePath + "';";
+    if (!executeSQL(sql)) {
+        return false;
+    }
+    // If no rows were updated, insert a new record
+    if (sqlite3_changes(db) == 0) {
+        sql = "INSERT INTO files (path, hash, last_modified) VALUES ('" +
+              filePath + "', '" + hash + "', '" + lastModified + "');";
+        return executeSQL(sql);
+    }
+    return true;
+}
+
+bool Database::fileExists(const std::string &filePath, std::string &storedHash) {
+    std::string sql = "SELECT hash FROM files WHERE path = '" + filePath + "';";
+    sqlite3_stmt *stmt;
+    int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
+    if (rc != SQLITE_OK) {
+        std::cerr << "Failed to execute statement: " << sqlite3_errmsg(db) << std::endl;
+        return false;
+    }
+    bool exists = false;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        storedHash = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        exists = true;
+    }
+    sqlite3_finalize(stmt);
+    return exists;
+}
