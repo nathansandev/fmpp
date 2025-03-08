@@ -6,7 +6,7 @@
 
 class FileScanner {
 public:
-    static std::vector<std::string> scanDirectory(const std::string &directory);
+    static std::vector<std::string> scanDirectory(const std::string &directory, const std::vector<std::string> &excludePatterns = {});
 };
 
 #endif // FILESCANNER_H

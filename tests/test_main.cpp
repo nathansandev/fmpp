@@ -6,43 +6,60 @@
 #include <fstream>
 #include <filesystem>
 
-// Test SHA256 hashing with a known file
+namespace fs = std::filesystem;
+
 TEST_CASE("SHA256 hashing", "[Hasher]") {
     std::string testFile = "test_file.txt";
-    // Create a temporary file with known content (binary mode, no newline)
     std::ofstream ofs(testFile, std::ios::binary);
     ofs << "Hello, World!";
     ofs.close();
 
     std::string hash = Hasher::computeSHA256(testFile);
-    // Precomputed SHA256 hash for "Hello, World!" (no newline)
     std::string expectedHash = "dffd6021bb2bd5b0af676290809ec3a53191dd81c7f70a4b28688a362182986f";
     REQUIRE(hash == expectedHash);
 
-    // Cleanup
-    std::filesystem::remove(testFile);
+    fs::remove(testFile);
 }
 
-// Test directory scanning functionality
-TEST_CASE("Directory scanning", "[FileScanner]") {
+TEST_CASE("Directory scanning with exclusions", "[FileScanner]") {
     std::string testDir = "test_dir";
-    std::filesystem::create_directory(testDir);
-    std::string testFile = testDir + "/test.txt";
-    std::ofstream ofs(testFile, std::ios::binary);
-    ofs << "Test";
-    ofs.close();
+    fs::create_directory(testDir);
+    std::string subDir = testDir + "/build";
+    fs::create_directory(subDir);
+    std::string testFile1 = testDir + "/test.txt";
+    std::ofstream ofs1(testFile1, std::ios::binary);
+    ofs1 << "Test1";
+    ofs1.close();
+    std::string testFile2 = subDir + "/build.log";
+    std::ofstream ofs2(testFile2, std::ios::binary);
+    ofs2 << "Test2";
+    ofs2.close();
+    std::string testFile3 = testDir + "/main.log";
+    std::ofstream ofs3(testFile3, std::ios::binary);
+    ofs3 << "Test3";
+    ofs3.close();
 
     auto files = FileScanner::scanDirectory(testDir);
-    REQUIRE(files.size() == 1);
-    REQUIRE(files[0].find("test.txt") != std::string::npos);
+    REQUIRE(files.size() == 3);
 
-    // Cleanup
-    std::filesystem::remove(testFile);
-    std::filesystem::remove(testDir);
+    auto files2 = FileScanner::scanDirectory(testDir, {"build/*"});
+    REQUIRE(files2.size() == 2);
+    for (const auto &file : files2) {
+        REQUIRE(file.find("build.log") == std::string::npos);
+    }
+
+    auto files3 = FileScanner::scanDirectory(testDir, {"*.log"});
+    REQUIRE(files3.size() == 1);
+    REQUIRE(files3[0].find("test.txt") != std::string::npos);
+
+    fs::remove(testFile1);
+    fs::remove(testFile2);
+    fs::remove(testFile3);
+    fs::remove(subDir);
+    fs::remove(testDir);
 }
 
-// Test basic database operations and new features
-TEST_CASE("Database operations and new features", "[Database]") {
+TEST_CASE("Database operations", "[Database]") {
     std::string testDB = "test_fmpp.db";
     Database db(testDB);
     REQUIRE(db.init() == true);
@@ -56,22 +73,19 @@ TEST_CASE("Database operations and new features", "[Database]") {
     REQUIRE(db.fileExists(filePath, storedHash) == true);
     REQUIRE(storedHash == hash);
 
-    // Test getAllRecords
     auto records = db.getAllRecords();
     bool found = false;
     for (const auto &record : records) {
-        if(record.path == filePath && record.hash == hash && record.last_modified == lastModified) {
+        if (record.path == filePath && record.hash == hash && record.last_modified == lastModified) {
             found = true;
             break;
         }
     }
     REQUIRE(found == true);
 
-    // Test reset functionality: reset database and ensure no records exist
     REQUIRE(db.reset() == true);
     records = db.getAllRecords();
     REQUIRE(records.empty());
 
-    // Cleanup test database file
-    std::filesystem::remove(testDB);
+    fs::remove(testDB);
 }

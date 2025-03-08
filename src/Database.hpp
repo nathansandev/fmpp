@@ -5,7 +5,7 @@
 #include <vector>
 #include <sqlite3.h>
 
-struct FileRecord {  // Ensure this is defined
+struct FileRecord {
     std::string path;
     std::string hash;
     std::string last_modified;
@@ -19,9 +19,8 @@ public:
     bool init();
     bool insertOrUpdateFile(const std::string &filePath, const std::string &hash, const std::string &lastModified);
     bool fileExists(const std::string &filePath, std::string &storedHash);
-    
-    std::vector<FileRecord> getAllRecords();  // Ensure this is declared
-    bool reset();  // Ensure this is declared
+    std::vector<FileRecord> getAllRecords();
+    bool reset();
 
 private:
     sqlite3 *db;

@@ -10,7 +10,7 @@ Database::Database(const std::string &dbPath) : db(nullptr), dbPath(dbPath) {
 }
 
 Database::~Database() {
-    if(db) {
+    if (db) {
         sqlite3_close(db);
     }
 }
@@ -27,7 +27,6 @@ bool Database::executeSQL(const std::string &sql) {
 }
 
 bool Database::init() {
-    // Create table for file metadata if it does not exist
     std::string sql = "CREATE TABLE IF NOT EXISTS files ("
                       "id INTEGER PRIMARY KEY AUTOINCREMENT,"
                       "path TEXT UNIQUE,"
@@ -38,13 +37,11 @@ bool Database::init() {
 }
 
 bool Database::insertOrUpdateFile(const std::string &filePath, const std::string &hash, const std::string &lastModified) {
-    // Try to update existing record
     std::string sql = "UPDATE files SET hash = '" + hash + "', last_modified = '" + lastModified +
                       "' WHERE path = '" + filePath + "';";
     if (!executeSQL(sql)) {
         return false;
     }
-    // If no rows were updated, insert a new record
     if (sqlite3_changes(db) == 0) {
         sql = "INSERT INTO files (path, hash, last_modified) VALUES ('" +
               filePath + "', '" + hash + "', '" + lastModified + "');";
