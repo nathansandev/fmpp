@@ -3,8 +3,10 @@
 
 #include <string>
 
+// Alert class provides functionality to notify about file changes.
 class Alert {
-public:
+  public:
+    // Notifies about changes in the specified file path.
     static void notifyChange(const std::string &filePath);
 };
 

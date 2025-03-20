@@ -18,21 +18,23 @@
 
 namespace fs = std::filesystem;
 
+// Gets the last modified time of a file as a string.
 std::string getLastModified(const std::string &filePath) {
     fs::file_time_type ftime = fs::last_write_time(filePath);
     auto sctp = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
-        ftime - fs::file_time_type::clock::now() + std::chrono::system_clock::now()
-    );
+        ftime - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
     std::time_t cftime = std::chrono::system_clock::to_time_t(sctp);
     return std::string(std::ctime(&cftime));
 }
 
+// Config struct holds configuration settings for the program.
 struct Config {
     std::string dbPath = "fmpp.db";
     std::string monitorDir;
     std::vector<std::string> excludePatterns;
     int interval = 10;
 
+    // Loads configuration settings from a file.
     void loadFromFile(const std::string &filePath) {
         std::ifstream file(filePath);
         if (!file.is_open()) {
@@ -42,7 +44,8 @@ struct Config {
         std::string line;
         while (std::getline(file, line)) {
             // Skip comments and empty lines
-            if (line.empty() || line[0] == '#') continue;
+            if (line.empty() || line[0] == '#')
+                continue;
             std::istringstream iss(line);
             std::string key, value;
             if (std::getline(iss, key, '=') && std::getline(iss, value)) {
@@ -54,7 +57,8 @@ struct Config {
                     std::istringstream valueStream(value);
                     std::string pattern;
                     while (std::getline(valueStream, pattern, ',')) {
-                        if (!pattern.empty()) excludePatterns.push_back(pattern);
+                        if (!pattern.empty())
+                            excludePatterns.push_back(pattern);
                     }
                 } else if (key == "interval") {
                     interval = std::stoi(value);
@@ -65,6 +69,7 @@ struct Config {
     }
 };
 
+// Initializes the database.
 void initializeDatabase(Database &db) {
     if (db.init()) {
         // std::cout << "Database initialized successfully." << std::endl;
@@ -73,6 +78,7 @@ void initializeDatabase(Database &db) {
     }
 }
 
+// Scans a directory for file changes and updates the database.
 void scanDirectory(Database &db, const std::string &directory, const std::vector<std::string> &excludePatterns) {
     auto files = FileScanner::scanDirectory(directory, excludePatterns);
     for (const auto &filePath : files) {
@@ -91,6 +97,7 @@ void scanDirectory(Database &db, const std::string &directory, const std::vector
     std::cout << "Scanning complete for directory: " << directory << std::endl;
 }
 
+// Checks the integrity of a file or directory.
 void checkPath(Database &db, const std::string &path) {
     if (fs::is_regular_file(path)) {
         std::string newHash = Hasher::computeSHA256(path);
@@ -113,6 +120,7 @@ void checkPath(Database &db, const std::string &path) {
     }
 }
 
+// Reports the current file records in the database.
 void reportStatus(Database &db) {
     auto records = db.getAllRecords();
     if (records.empty()) {
@@ -128,6 +136,7 @@ void reportStatus(Database &db) {
     }
 }
 
+// Prints the help message.
 void printHelp() {
     std::cout << "Usage: fmpp [OPTIONS] <command> [command-options]\n"
               << "File Monitoring and Protection Program\n\n"
@@ -147,11 +156,13 @@ void printHelp() {
               << "  reset               Reset the database (drop and reinitialize)\n";
 }
 
+// Prints the version information.
 void printVersion() {
     std::cout << "fmpp version " << FMPP_VERSION << "\n";
 }
 
-int main(int argc, char* argv[]) {
+// Main function handles command-line arguments and executes the appropriate commands.
+int main(int argc, char *argv[]) {
     Config config;
     std::string configFile = "/etc/fmpp/fmpp.conf";
     config.loadFromFile(configFile); // Load defaults from config file
@@ -219,7 +230,7 @@ int main(int argc, char* argv[]) {
             directory = argv[argIndex + 1];
             argIndex++;
         }
-        for (int i = argIndex + 1; i < argc; ) {
+        for (int i = argIndex + 1; i < argc;) {
             if (std::string(argv[i]) == "--exclude" && i + 1 < argc) {
                 excludePatterns.push_back(argv[i + 1]);
                 i += 2;
@@ -262,6 +273,6 @@ int main(int argc, char* argv[]) {
         printHelp();
         return 1;
     }
-    
+
     return 0;
 }

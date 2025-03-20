@@ -6,6 +6,7 @@
 #include <vector>
 #include <stdexcept>
 
+// Computes the SHA-256 hash of a file.
 std::string Hasher::computeSHA256(const std::string &filePath) {
     const int bufSize = 32768;
     std::vector<unsigned char> buffer(bufSize);
@@ -32,7 +33,7 @@ std::string Hasher::computeSHA256(const std::string &filePath) {
     }
 
     // Read file in chunks and update the digest
-    while (file.read(reinterpret_cast<char*>(buffer.data()), buffer.size()) || file.gcount() > 0) {
+    while (file.read(reinterpret_cast<char *>(buffer.data()), buffer.size()) || file.gcount() > 0) {
         if (EVP_DigestUpdate(mdctx, buffer.data(), file.gcount()) != 1) {
             EVP_MD_CTX_free(mdctx);
             throw std::runtime_error("EVP_DigestUpdate failed");

@@ -3,8 +3,10 @@
 
 #include <string>
 
+// Hasher class provides functionality to compute the SHA-256 hash of a file.
 class Hasher {
-public:
+  public:
+    // Computes the SHA-256 hash of a file.
     static std::string computeSHA256(const std::string &filePath);
 };
 

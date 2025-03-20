@@ -6,6 +6,7 @@
 
 namespace fs = std::filesystem;
 
+// Converts a glob pattern to a regex pattern.
 std::string globToRegex(const std::string &glob) {
     std::string regex = "^";
     for (char c : glob) {
@@ -25,6 +26,7 @@ std::string globToRegex(const std::string &glob) {
     return regex;
 }
 
+// Scans a directory and returns a list of files, excluding those matching the exclude patterns.
 std::vector<std::string> FileScanner::scanDirectory(const std::string &directory, const std::vector<std::string> &excludePatterns) {
     std::vector<std::regex> excludeRegexes;
     for (const auto &pattern : excludePatterns) {

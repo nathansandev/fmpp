@@ -45,7 +45,7 @@ jobs:
       # Execute tests defined by the CMake configuration.
       # See https://cmake.org/cmake/help/latest/manual/ctest.1.html for more detail
       run: ctest -C ${{env.BUILD_TYPE}}
-      
+
     - name: Upload fmpp artifact
       if: startsWith(github.ref, 'refs/tags/')
       uses: actions/upload-artifact@v4
@@ -59,7 +59,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Download fmpp artifact
         uses: actions/download-artifact@v4
         with:
@@ -68,6 +68,6 @@ jobs:
 
       - name: Create Release with GitHub CLI
         run: |
-          gh release create "${{ github.ref_name }}" fmpp --title "${{ github.ref_name }}" --notes "Release ${{ github.ref_name }}"
+          gh release create "${{ github.ref_name }}" fmpp install-fmpp.sh --title "${{ github.ref_name }}" --notes "Release ${{ github.ref_name }}"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

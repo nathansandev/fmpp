@@ -4,8 +4,10 @@
 #include <string>
 #include <vector>
 
+// FileScanner class provides functionality to scan directories and filter files based on exclude patterns.
 class FileScanner {
-public:
+  public:
+    // Scans a directory and returns a list of files, excluding those matching the exclude patterns.
     static std::vector<std::string> scanDirectory(const std::string &directory, const std::vector<std::string> &excludePatterns = {});
 };
 

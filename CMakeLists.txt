@@ -1,56 +1,71 @@
-CMAKE_MINIMUM_REQUIRED(VERSION 3.30)
+# License: GPL-3.0 license | GNU General Public License v3.0
+# Purpose: This file configures the build process for the fmpp project.
+# Key Components:
+# - Sets the minimum CMake version and project details.
+# - Configures C++ standard and required packages.
+# - Defines source files and executable targets.
+# - Configures testing and installs the executable and config files.
+
+cmake_minimum_required(VERSION 3.30)
 project(fmpp VERSION 0.1 LANGUAGES CXX)
 
-SET(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD 23)
 
 # Find required packages
-FIND_PACKAGE(OpenSSL REQUIRED)
-FIND_PACKAGE(SQLite3 REQUIRED)
+find_package(OpenSSL REQUIRED)
+find_package(SQLite3 REQUIRED)
 
-FILE(GLOB SRC_FILES "src/*.cpp" "src/*/*.cpp")
+# Define source files
+set(SRC_FILES
+    src/Database.cpp
+    src/Hasher.cpp
+    src/FileScanner.cpp
+    src/Alert.cpp
+    src/Main.cpp
+)
 
-ADD_EXECUTABLE(fmpp ${SRC_FILES})
+# Add executable
+add_executable(fmpp ${SRC_FILES})
 
 # Define version for the program
 add_definitions(-DFMPP_VERSION="${PROJECT_VERSION}")
 
 # Link necessary libraries
-TARGET_LINK_LIBRARIES(fmpp PRIVATE SQLite::SQLite3 PRIVATE OpenSSL::Crypto stdc++fs)
-
-# Enable testing
-ENABLE_TESTING()
+target_link_libraries(fmpp PRIVATE SQLite::SQLite3 OpenSSL::Crypto stdc++fs)
 
 # Add Catch2 from submodule
-ADD_SUBDIRECTORY(external/Catch2)
+add_subdirectory(external/Catch2)
 
-# Source files
-SET(SOURCES
-    src/Database.cpp
-    src/Hasher.cpp
-    src/FileScanner.cpp
-    src/Alert.cpp
-)
-
-# Option to build tests (default: OFF)
+# Option to build tests (default: ON)
 option(BUILD_TESTS "Build the test suite" ON)
 
 # Optional test target
 if(BUILD_TESTS)
     # ---- Testing Setup ----
-    ADD_EXECUTABLE(tests tests/test_main.cpp ${SOURCES})
-    TARGET_LINK_LIBRARIES(tests PRIVATE Catch2::Catch2WithMain SQLite::SQLite3 OpenSSL::Crypto)
+    list(FILTER SRC_FILES EXCLUDE REGEX "src/Main.cpp")
+    add_executable(tests tests/TestMain.cpp ${SRC_FILES})
+    target_link_libraries(tests PRIVATE Catch2::Catch2WithMain SQLite::SQLite3 OpenSSL::Crypto)
 
-    # Register tests with CTest
-    INCLUDE(CTest)
-    INCLUDE(Catch)
-    CATCH_DISCOVER_TESTS(tests)
+    # Enable testing
+    enable_testing()
+
+    # Automatically discover and register test
+    include(CTest)
+    include(Catch)
+    catch_discover_tests(tests)
+
+    # Custom target to run tests after build
+    add_custom_target(run_tests ALL
+        COMMAND ${CMAKE_BINARY_DIR}/tests
+        COMMENT "Running tests after build"
+    )
 endif()
 
 # Set compiler flags
-TARGET_COMPILE_OPTIONS(fmpp PRIVATE -Wall -Wextra)
+target_compile_options(fmpp PRIVATE -Wall -Wextra)
 
 # Install executable
-INSTALL(TARGETS fmpp
+install(TARGETS fmpp
     RUNTIME DESTINATION ${CMAKE_INSTALL_PREFIX}/bin
 )
 
