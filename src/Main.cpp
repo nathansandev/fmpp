@@ -18,6 +18,86 @@
 
 namespace fs = std::filesystem;
 
+// Forward declarations for version functions
+std::string get_version_string();
+std::string get_commit_string();
+std::string get_build_date_string();
+
+// Function to read version from build/version.txt at runtime
+// This allows us to get the git-based version without compile-time complexity
+std::string get_version_string() {
+    // Try compile-time version first (for release builds)
+    #ifdef FMPP_VERSION_STRING
+        if (std::string(FMPP_VERSION_STRING) != "v0.0.0-unknown" &&
+            std::string(FMPP_VERSION_STRING) != "") {
+            return FMPP_VERSION_STRING;
+        }
+    #endif
+
+    // Fall back to reading version.txt at runtime (for dev builds)
+    std::ifstream version_file("build/version.txt");
+    if (version_file.is_open()) {
+        std::string line;
+        while (std::getline(version_file, line)) {
+            if (line.find("FMPP_VERSION=") == 0) {
+                return line.substr(13); // Skip "FMPP_VERSION="
+            }
+        }
+        version_file.close();
+    }
+
+    // Ultimate fallback
+    return "v0.0.0-unknown";
+}
+
+std::string get_commit_string() {
+    // Try compile-time commit first
+    #ifdef FMPP_VERSION_COMMIT
+        if (std::string(FMPP_VERSION_COMMIT) != "unknown" &&
+            std::string(FMPP_VERSION_COMMIT) != "") {
+            return FMPP_VERSION_COMMIT;
+        }
+    #endif
+
+    // Fall back to reading version.txt at runtime
+    std::ifstream version_file("build/version.txt");
+    if (version_file.is_open()) {
+        std::string line;
+        while (std::getline(version_file, line)) {
+            if (line.find("FMPP_COMMIT=") == 0) {
+                return line.substr(12); // Skip "FMPP_COMMIT="
+            }
+        }
+        version_file.close();
+    }
+
+    return "unknown";
+}
+
+std::string get_build_date_string() {
+    // Try compile-time build date first
+    #ifdef FMPP_VERSION_BUILD_DATE
+        if (std::string(FMPP_VERSION_BUILD_DATE) != "unknown" &&
+            std::string(FMPP_VERSION_BUILD_DATE) != "") {
+            return FMPP_VERSION_BUILD_DATE;
+        }
+    #endif
+
+    // Fall back to reading version.txt at runtime
+    std::ifstream version_file("build/version.txt");
+    if (version_file.is_open()) {
+        std::string line;
+        while (std::getline(version_file, line)) {
+            if (line.find("FMPP_BUILD_DATE=") == 0) {
+                return line.substr(16); // Skip "FMPP_BUILD_DATE="
+            }
+        }
+        version_file.close();
+    }
+
+    return "unknown";
+}
+
 // Gets the last modified time of a file as a string.
 std::string getLastModified(const std::string &filePath) {
     fs::file_time_type ftime = fs::last_write_time(filePath);
@@ -158,7 +238,19 @@ void printHelp() {
 
 // Prints the version information.
 void printVersion() {
-    std::cout << "fmpp version " << FMPP_VERSION << "\n";
+    std::string version = get_version_string();
+    std::string commit = get_commit_string();
+    std::string build_date = get_build_date_string();
+
+    std::cout << "fmpp version " << version;
+    // Show additional build information for dev versions
+    if (version.find("-dev+") != std::string::npos) {
+        std::cout << "\n";
+        std::cout << "Commit:     " << commit << "\n";
+        std::cout << "Build Date: " << build_date << "\n";
+    } else {
+        std::cout << " (built from " << commit << ")\n";
+    }
 }
 
 // Main function handles command-line arguments and executes the appropriate commands.

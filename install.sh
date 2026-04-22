@@ -177,8 +177,41 @@ detect_distro() {
     echo -e "${BLUE}Detected distribution: $ID ($DISTRO-based)${NC}"
 }
 
+# Function to check if required dependencies are installed
+check_dependencies() {
+    local missing_deps=0
+
+    # Check for required build tools
+    for cmd in cmake make g++; do
+        if ! command -v $cmd >/dev/null 2>&1; then
+            echo -e "${YELLOW}Missing: $cmd${NC}"
+            missing_deps=$((missing_deps + 1))
+        fi
+    done
+
+    # Check for required development libraries
+    if ! pkg-config --exists openssl 2>/dev/null && ! [ -f "/usr/include/openssl/ssl.h" ]; then
+        echo -e "${YELLOW}Missing: OpenSSL development headers${NC}"
+        missing_deps=$((missing_deps + 1))
+    fi
+
+    if ! pkg-config --exists sqlite3 2>/dev/null && ! [ -f "/usr/include/sqlite3.h" ]; then
+        echo -e "${YELLOW}Missing: SQLite3 development headers${NC}"
+        missing_deps=$((missing_deps + 1))
+    fi
+
+    return $missing_deps
+}
+
 # Function to install dependencies (for build from source)
 install_dependencies() {
+    echo -e "${YELLOW}Checking dependencies...${NC}"
+
+    if check_dependencies; then
+        echo -e "${GREEN}All dependencies are already installed!${NC}"
+        return 0
+    fi
+
     echo -e "${YELLOW}Installing dependencies for $DISTRO...${NC}"
     case "$DISTRO" in
         debian)
@@ -262,14 +295,15 @@ install_from_source() {
     cmake .. -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX" -DBUILD_TESTS=OFF || check_status "Running cmake"
     make fmpp || check_status "Running make fmpp"
 
-    # Install files
+    # Install files using the built CMake binary
     echo -e "${YELLOW}Installing FMPP...${NC}"
 
     if [ "$USE_SUDO" -eq 1 ]; then
-        # System installation
-        sudo cp "$BUILD_DIR/fmpp" "$INSTALL_PREFIX/bin/fmpp" || check_status "Copying fmpp binary"
+        # System installation - use CMake install
+        cd "$BUILD_DIR" || check_status "Changing to build directory"
+        sudo make install || check_status "Installing FMPP with CMake"
     else
-        # User installation
+        # User installation - manually copy to user directory
         cp "$BUILD_DIR/fmpp" "$INSTALL_DIR/fmpp" || check_status "Copying fmpp binary"
         add_local_bin_to_path
     fi
