@@ -132,19 +132,38 @@ message(STATUS "Build Date: ${FMPP_BUILD_DATE}")
 message(STATUS "============================================")
 
 # =============================================================================
-# Find required packages
+# Find required packages using pkg-config
 # =============================================================================
-find_package(OpenSSL REQUIRED)
-find_package(SQLite3 REQUIRED)
+find_package(PkgConfig REQUIRED)
 
-# Create SQLite3::SQLite3 imported target if find_package didn't provide it
-if(NOT TARGET SQLite3::SQLite3)
-    add_library(SQLite3::SQLite3 UNKNOWN IMPORTED)
-    set_target_properties(SQLite3::SQLite3 PROPERTIES
-        IMPORTED_LOCATION "${SQLITE3_LIBRARIES}"
-        INTERFACE_INCLUDE_DIRECTORIES "${SQLITE3_INCLUDE_DIRS}"
-    )
+# OpenSSL via pkg-config
+pkg_check_modules(OPENSSL REQUIRED openssl)
+if(OPENSSL_FOUND)
+    message(STATUS "OpenSSL: ${OPENSSL_VERSION} (via pkg-config)")
+else()
+    message(FATAL_ERROR "OpenSSL not found. Install libssl-dev or equivalent.")
 endif()
+
+# SQLite3 via pkg-config
+pkg_check_modules(SQLITE3 REQUIRED sqlite3)
+if(SQLITE3_FOUND)
+    message(STATUS "SQLite3: ${SQLITE3_VERSION} (via pkg-config)")
+else()
+    message(FATAL_ERROR "SQLite3 not found. Install libsqlite3-dev or equivalent.")
+endif()
+
+# Create imported targets for pkg-config results
+add_library(OpenSSL::Crypto INTERFACE IMPORTED)
+set_target_properties(OpenSSL::Crypto PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${OPENSSL_INCLUDE_DIRS}"
+    INTERFACE_LINK_LIBRARIES "${OPENSSL_LIBRARIES}"
+)
+
+add_library(SQLite3::SQLite3 INTERFACE IMPORTED)
+set_target_properties(SQLite3::SQLite3 PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${SQLITE3_INCLUDE_DIRS}"
+    INTERFACE_LINK_LIBRARIES "${SQLITE3_LIBRARIES}"
+)
 
 # =============================================================================
 # Define source files
@@ -185,9 +204,15 @@ option(BUILD_TESTS "Build the test suite" ON)
 if(BUILD_TESTS AND EXISTS "${CMAKE_SOURCE_DIR}/external/Catch2/CMakeLists.txt")
     add_subdirectory(external/Catch2)
 
-    # Optional test target
-    list(FILTER SRC_FILES EXCLUDE REGEX "src/Main.cpp")
-    add_executable(tests tests/TestMain.cpp ${SRC_FILES})
+    # Test source files - all src files except Main.cpp
+    set(TEST_SRC_FILES
+        src/Database.cpp
+        src/Hasher.cpp
+        src/FileScanner.cpp
+        src/Alert.cpp
+    )
+    
+    add_executable(tests tests/TestMain.cpp ${TEST_SRC_FILES})
     target_link_libraries(tests PRIVATE Catch2::Catch2WithMain SQLite3::SQLite3 OpenSSL::Crypto)
 
     # Enable testing
@@ -196,10 +221,11 @@ if(BUILD_TESTS AND EXISTS "${CMAKE_SOURCE_DIR}/external/Catch2/CMakeLists.txt")
     include(Catch)
     catch_discover_tests(tests)
 
-    # Custom target to run tests after build
-    add_custom_target(run_tests ALL
+    # Run tests directly (bypasses CTest discover)
+    # Note: CTest reserves 'test' target, so we use 'run_tests'
+    add_custom_target(run_tests
         COMMAND ${CMAKE_BINARY_DIR}/tests
-        COMMENT "Running tests after build"
+        COMMENT "Running test suite"
     )
 elseif(BUILD_TESTS)
     message(WARNING "BUILD_TESTS is ON but Catch2 submodule not found. Skipping test build.")
@@ -303,20 +329,10 @@ set(RELEASE_CHECKSUMS_NAME "fmpp-${RELEASE_VERSION_BASE}-SHA256SUMS")
 
 # Release target
 add_custom_target(release
-    COMMAND ${CMAKE_COMMAND} -E env MESSAGE="Preparing release ${FMPP_VERSION_STRING}" bash -c "echo \"$$MESSAGE\""
     COMMAND ${CMAKE_COMMAND} -E make_directory ${RELEASE_DIR}
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_BINARY_DIR}/fmpp ${RELEASE_DIR}/${RELEASE_BINARY_NAME}
-    COMMAND bash -c "chmod +x ${RELEASE_DIR}/${RELEASE_BINARY_NAME}"
-    COMMAND bash -c "echo \"Release binary: ${RELEASE_DIR}/${RELEASE_BINARY_NAME}\""
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/install.sh ${RELEASE_DIR}/${RELEASE_INSTALLER_NAME}
-    COMMAND bash -c "chmod +x ${RELEASE_DIR}/${RELEASE_INSTALLER_NAME}"
-    COMMAND bash -c "echo \"Release installer: ${RELEASE_DIR}/${RELEASE_INSTALLER_NAME}\""
-    COMMAND bash -c "cd ${RELEASE_DIR} && sha256sum ${RELEASE_BINARY_NAME} ${RELEASE_INSTALLER_NAME} > ${RELEASE_CHECKSUMS_NAME}"
-    COMMAND bash -c "echo \"Checksums: ${RELEASE_DIR}/${RELEASE_CHECKSUMS_NAME}\""
-    COMMAND bash -c "echo \"\""
-    COMMAND bash -c "echo \"Release complete: ${RELEASE_DIR}/\""
-    COMMAND bash -c "echo \"Files created:\""
-    COMMAND bash -c "ls -lh ${RELEASE_DIR}/"
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/fmpp ${RELEASE_DIR}/${RELEASE_BINARY_NAME}
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/install.sh ${RELEASE_DIR}/${RELEASE_INSTALLER_NAME}
+    COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/create_release.sh
     DEPENDS fmpp
     COMMENT "Creating release artifacts"
 )
