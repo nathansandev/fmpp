@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Install Dependencies
+      run: sudo apt-get update && sudo apt-get install -y libssl-dev libsqlite3-dev pkg-config
+
+    - name: Configure CMake
+      run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
+
+    - name: Build
+      run: cmake --build build --config Release
+
+    - name: Create versioned artifacts
+      working-directory: build
+      run: |
+        VERSION="${GITHUB_REF_NAME#v}"
+        mkdir -p release
+        cp fmpp release/fmpp
+        cp fmpp "release/fmpp-${VERSION}-linux-amd64"
+        cp ../install.sh release/install.sh
+        cp ../install.sh "release/fmpp-${VERSION}-install.sh"
+        chmod +x release/fmpp "release/fmpp-${VERSION}-linux-amd64"
+        chmod +x release/install.sh "release/fmpp-${VERSION}-install.sh"
+        cd release
+        sha256sum "fmpp-${VERSION}-linux-amd64" "fmpp-${VERSION}-install.sh" > "fmpp-${VERSION}-SHA256SUMS"
+
+    - name: Create GitHub Release
+      working-directory: build/release
+      run: |
+        VERSION="${GITHUB_REF_NAME#v}"
+
+        gh release create "${{ github.ref_name }}" \
+          fmpp \
+          install.sh \
+          fmpp-${VERSION}-linux-amd64 \
+          fmpp-${VERSION}-install.sh \
+          fmpp-${VERSION}-SHA256SUMS \
+          --title "FMPP ${{ github.ref_name }}" \
+          --notes-file - <<NOTES
+        ## Assets
+
+        | File | Description |
+        |------|-------------|
+        | \`fmpp\` | Pre-built binary (stable name, used by install.sh) |
+        | \`fmpp-${VERSION}-linux-amd64\` | Versioned binary |
+        | \`install.sh\` | Install script (stable name, used by README curl command) |
+        | \`fmpp-${VERSION}-install.sh\` | Versioned install script |
+        | \`fmpp-${VERSION}-SHA256SUMS\` | SHA256 checksums for all assets |
+
+        ## Install
+
+        \`\`\`bash
+        curl -sL https://github.com/${{ github.repository }}/releases/latest/download/install.sh | bash -s -- install --system
+        \`\`\`
+        NOTES
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
