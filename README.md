@@ -10,12 +10,13 @@
 
   ### A robust file integrity monitoring system built with modern C++
 
-  <a href="#-features">Features</a> •
-  <a href="#-installation">Installation</a> •
-  <a href="#-usage">Usage</a> •
-  <a href="#-systemd-service">Systemd Service</a> •
-  <a href="#-documentation">Documentation</a>
-
+<p align="center">
+  <a href="docs/commands.md"><strong>Commands</strong></a>
+  ·
+  <a href="docs/configuration.md"><strong>Configuration</strong></a>
+  ·
+  <a href="docs/service.md"><strong>Systemd Service</strong></a>
+</p>
 </div>
 
 ---
@@ -37,10 +38,11 @@ Built with **modern C++17**, FMPP combines the power of **OpenSSL** for cryptogr
 
 ---
 
-## ✨ Features
+## 📋 Commands
 
 | Command   | Description                                                  |
 | --------- | ------------------------------------------------------------ |
+| `init`    | Initialize the SQLite database for file tracking             |
 | `scan`    | Deep directory traversal with SHA256 fingerprinting          |
 | `monitor` | Continuous file surveillance with customizable intervals     |
 | `check`   | Integrity verification against stored baselines              |
