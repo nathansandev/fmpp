@@ -16,8 +16,8 @@
 # Variables for GitHub repo
 OWNER="nathansandev"
 REPO="fmpp"
-FILE="fmpp"
-DOWNLOAD_URL="https://github.com/$OWNER/$REPO/releases/latest/download/$FILE"
+RELEASES_API="https://api.github.com/repos/$OWNER/$REPO/releases/latest"
+DOWNLOAD_BASE="https://github.com/$OWNER/$REPO/releases/latest/download"
 
 # Build configuration
 INSTALL_PREFIX="/usr/local"
@@ -243,18 +243,25 @@ install_from_download() {
         mkdir -p "$INSTALL_DIR" || check_status "Creating user install directory $INSTALL_DIR"
     fi
 
-    # Download the latest release binary
-    echo -e "${YELLOW}Downloading FMPP from: $DOWNLOAD_URL${NC}"
-    curl -sL -o "$FILE" "$DOWNLOAD_URL" || check_status "Downloading FMPP"
+    # Resolve the versioned binary name from the latest release
+    echo -e "${YELLOW}Querying latest release from GitHub...${NC}"
+    BINARY_NAME=$(curl -sL "$RELEASES_API" | grep -oP '"name":\s*"fmpp-[0-9]+\.[0-9]+\.[0-9]+-linux-amd64"' | head -1 | grep -oP 'fmpp-[0-9]+\.[0-9]+\.[0-9]+-linux-amd64')
 
-    # Make the binary executable
-    chmod +x "$FILE" || check_status "Setting executable permission on $FILE"
+    if [ -z "$BINARY_NAME" ]; then
+        echo -e "${RED}Error: Could not find a release binary for your platform.${NC}"
+        exit 1
+    fi
 
-    # Move the binary to the installation directory
+    DOWNLOAD_URL="$DOWNLOAD_BASE/$BINARY_NAME"
+    echo -e "${YELLOW}Downloading $BINARY_NAME...${NC}"
+    curl -sL -o "$BINARY_NAME" "$DOWNLOAD_URL" || check_status "Downloading FMPP"
+    chmod +x "$BINARY_NAME" || check_status "Setting executable permission"
+
+    # Install as 'fmpp'
     if [ "$USE_SUDO" -eq 1 ]; then
-        sudo mv "$FILE" "$INSTALL_DIR/fmpp" || check_status "Moving binary to $INSTALL_DIR"
+        sudo mv "$BINARY_NAME" "$INSTALL_DIR/fmpp" || check_status "Moving binary to $INSTALL_DIR"
     else
-        mv "$FILE" "$INSTALL_DIR/fmpp" || check_status "Moving binary to $INSTALL_DIR"
+        mv "$BINARY_NAME" "$INSTALL_DIR/fmpp" || check_status "Moving binary to $INSTALL_DIR"
         add_local_bin_to_path
     fi
 

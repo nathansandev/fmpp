@@ -74,10 +74,11 @@ The build script detects your distribution and installs all required dependencie
 
 ### Manual Binary Download
 
+Download the latest binary from the [releases page](https://github.com/nathansandev/fmpp/releases/latest), then:
+
 ```bash
-curl -LO https://github.com/nathansandev/fmpp/releases/latest/download/fmpp
-chmod +x fmpp
-sudo mv fmpp /usr/local/bin/
+chmod +x fmpp-*-linux-amd64
+sudo mv fmpp-*-linux-amd64 /usr/local/bin/fmpp
 ```
 
 ### Verify

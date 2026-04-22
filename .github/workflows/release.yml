@@ -30,12 +30,24 @@ jobs:
       run: |
         VERSION="${GITHUB_REF_NAME#v}"
         mkdir -p release
-        cp fmpp release/fmpp
         cp fmpp "release/fmpp-${VERSION}-linux-amd64"
         cp ../install.sh release/install.sh
-        chmod +x release/fmpp "release/fmpp-${VERSION}-linux-amd64" release/install.sh
+        chmod +x "release/fmpp-${VERSION}-linux-amd64" release/install.sh
         cd release
-        sha256sum fmpp "fmpp-${VERSION}-linux-amd64" install.sh > "fmpp-${VERSION}-SHA256SUMS"
+        sha256sum "fmpp-${VERSION}-linux-amd64" install.sh > "fmpp-${VERSION}-SHA256SUMS"
+
+    - name: Generate changelog
+      id: changelog
+      run: |
+        PREVIOUS_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+        if [ -n "$PREVIOUS_TAG" ]; then
+          LOG=$(git log ${PREVIOUS_TAG}..HEAD --pretty=format:"- %s (%h)" --no-merges)
+        else
+          LOG=$(git log --pretty=format:"- %s (%h)" --no-merges -20)
+        fi
+        echo "log<<EOF" >> "$GITHUB_OUTPUT"
+        echo "$LOG" >> "$GITHUB_OUTPUT"
+        echo "EOF" >> "$GITHUB_OUTPUT"
 
     - name: Publish release
       working-directory: build/release
@@ -43,18 +55,13 @@ jobs:
         VERSION="${GITHUB_REF_NAME#v}"
 
         gh release create "${{ github.ref_name }}" \
-          fmpp \
-          install.sh \
           fmpp-${VERSION}-linux-amd64 \
+          install.sh \
           fmpp-${VERSION}-SHA256SUMS \
           --title "FMPP ${{ github.ref_name }}" \
-          --notes-file - <<NOTES
-        | File | Description |
-        |------|-------------|
-        | \`fmpp\` | Compiled binary |
-        | \`fmpp-${VERSION}-linux-amd64\` | Versioned binary for Linux x86_64 |
-        | \`install.sh\` | Automated installation script |
-        | \`fmpp-${VERSION}-SHA256SUMS\` | SHA256 checksums for verification |
+          --notes "### Changes
+
+        ${{ steps.changelog.outputs.log }}
 
         ### Install
 
@@ -66,7 +73,6 @@ jobs:
 
         \`\`\`bash
         sha256sum -c fmpp-${VERSION}-SHA256SUMS
-        \`\`\`
-        NOTES
+        \`\`\`"
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
