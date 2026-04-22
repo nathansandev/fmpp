@@ -137,6 +137,15 @@ message(STATUS "============================================")
 find_package(OpenSSL REQUIRED)
 find_package(SQLite3 REQUIRED)
 
+# Create SQLite3::SQLite3 imported target if find_package didn't provide it
+if(NOT TARGET SQLite3::SQLite3)
+    add_library(SQLite3::SQLite3 UNKNOWN IMPORTED)
+    set_target_properties(SQLite3::SQLite3 PROPERTIES
+        IMPORTED_LOCATION "${SQLITE3_LIBRARIES}"
+        INTERFACE_INCLUDE_DIRECTORIES "${SQLITE3_INCLUDE_DIRS}"
+    )
+endif()
+
 # =============================================================================
 # Define source files
 # =============================================================================
