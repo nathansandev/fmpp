@@ -35,3 +35,5 @@
 build/
 tmp/
 .vscode/
+dev/*
+!dev/docs/

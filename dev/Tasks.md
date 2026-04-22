@@ -1,3 +1,0 @@
-- Detect Malicious Invisible Unicode caracters
-- Improve Configuration, Improve Configuration Syntax, Handling, Flexibility, Power
-- Improve System.d service making easy to run all the time to verify the system in real time all the time.
