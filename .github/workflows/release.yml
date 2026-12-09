@@ -39,14 +39,12 @@ jobs:
       run: ctest --test-dir build --output-on-failure
 
     - name: Prepare release artifacts
-      id: prepare
       working-directory: build
       run: |
         mkdir -p release
         cp fmpp release/fmpp
         chmod +x release/fmpp
-        SHA256=$(sha256sum release/fmpp | awk '{print $1}')
-        echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+        (cd release && sha256sum fmpp > SHA256SUMS)
 
     - name: Generate changelog
       id: changelog
@@ -66,7 +64,6 @@ jobs:
         RELEASE_TAG: ${{ github.ref_name }}
         REPOSITORY: ${{ github.repository }}
         CHANGELOG: ${{ steps.changelog.outputs.log }}
-        BINARY_SHA256: ${{ steps.prepare.outputs.sha256 }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       working-directory: build/release
       run: |
@@ -75,16 +72,16 @@ jobs:
 
         $CHANGELOG
 
-        ### Binary checksum
+        ### Verify the binary
 
-        SHA-256 (fmpp): \`$BINARY_SHA256\`
+        Download \`fmpp\` and \`SHA256SUMS\`, then run \`sha256sum -c SHA256SUMS\` in the same directory.
 
         ### Install
 
         \`\`\`bash
-        curl --fail --location --show-error https://raw.githubusercontent.com/$REPOSITORY/$RELEASE_TAG/install.sh | bash -s -- install --system
+        curl -fsSL https://raw.githubusercontent.com/$REPOSITORY/$RELEASE_TAG/install.sh | bash -s -- install --system
         \`\`\`
         EOF
-        gh release create "$RELEASE_TAG" fmpp \
+        gh release create "$RELEASE_TAG" fmpp SHA256SUMS \
           --title "FMPP $RELEASE_TAG" \
           --notes-file release-notes.md

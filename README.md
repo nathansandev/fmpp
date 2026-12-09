@@ -47,7 +47,7 @@ Prebuilt releases target Linux x86_64.
 Install the latest prebuilt binary for Linux x86_64 with the repository installer:
 
 ```bash
-curl --fail --location --show-error https://raw.githubusercontent.com/nathansandev/fmpp/main/install.sh \
+curl -fsSL https://raw.githubusercontent.com/nathansandev/fmpp/main/install.sh \
   | bash -s -- install --user
 ```
 
@@ -137,7 +137,7 @@ To install the binary and system config with CMake, use `sudo cmake --install bu
 
 ## Releases
 
-Pushing a stable `vMAJOR.MINOR.PATCH` tag runs the release workflow. It tests the tagged commit and publishes one Linux x86_64 binary asset named `fmpp`; the SHA-256 digest appears in the release notes. The installer script stays in the repository and downloads the binary from the latest release.
+Pushing a stable `vMAJOR.MINOR.PATCH` tag runs the release workflow. It tests the tagged commit and publishes a Linux x86_64 binary asset named `fmpp` and a `SHA256SUMS` checksum file. The installer script stays in the repository and downloads and verifies the binary from the latest release.
 
 ## Run with systemd
 
