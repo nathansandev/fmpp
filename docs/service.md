@@ -1,171 +1,93 @@
 # Systemd Service Guide
 
-Run FMPP as a background systemd service for continuous, unattended file integrity monitoring.
+FMPP includes [a sample system service](../sample/fmpp.service) for continuously monitoring a configured directory. Set the target directory and service permissions before starting it.
 
-## Quick Start
+## Configure the service account and target
+
+Create the unprivileged account used by the sample unit:
 
 ```bash
-# 1. Install the service file
-sudo cp sample/fmpp.service /usr/lib/systemd/system/
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin --home-dir /var/lib/fmpp fmppuser
+```
 
-# 2. Reload systemd
+Edit `/etc/fmpp/fmpp.conf` and set `monitor_dir` to the directory to monitor. The service account must be able to traverse the directory and read its files. For example:
+
+```ini
+db_path=/var/lib/fmpp/fmpp.db
+monitor_dir=/srv/www
+exclude=*.log,*.tmp,.git/*,build/*
+interval=60
+```
+
+The sample unit uses systemd's `StateDirectory=fmpp` to create `/var/lib/fmpp` with ownership assigned to `fmppuser`.
+
+## Install and start
+
+Install the unit under the local administrator unit directory, then enable it:
+
+```bash
+sudo install -m 0644 sample/fmpp.service /etc/systemd/system/fmpp.service
 sudo systemctl daemon-reload
-
-# 3. Enable and start
 sudo systemctl enable --now fmpp.service
-
-# 4. Verify
 sudo systemctl status fmpp.service
 ```
 
----
+Follow logs with:
 
-## Service File
+```bash
+journalctl -u fmpp.service -f
+```
 
-FMPP ships a sample service file at `sample/fmpp.service`:
+The service polls the configured directory at the selected interval and records detected additions, modifications, deletions, and reappearances in SQLite event history. Review a modification with `check` or `history`; then run `fmpp accept <path>` to approve the observed content. Deletions are recorded only after a scan completes successfully. The history is local operational history and is not tamper-evident.
+
+## Service unit
+
+The sample unit runs the installed binary as `fmppuser` and uses `/var/lib/fmpp` for its working directory and database state:
 
 ```ini
 [Unit]
 Description=File Monitoring and Protection Service
-After=network.target
+After=local-fs.target
 
 [Service]
 ExecStart=/usr/local/bin/fmpp --config /etc/fmpp/fmpp.conf monitor
-Restart=always
+Restart=on-failure
 User=fmppuser
 Group=fmppuser
 WorkingDirectory=/var/lib/fmpp
-RuntimeDirectory=fmpp
 StateDirectory=fmpp
+StateDirectoryMode=0750
 
 [Install]
 WantedBy=multi-user.target
 ```
 
----
+If FMPP is installed outside `/usr/local/bin`, update `ExecStart` to the installed binary path. If the selected monitoring directory is restricted, grant the service account read and directory traversal access only where needed.
 
-## Prerequisites
-
-### Dedicated Service User
-
-Create a system user for FMPP to run with minimal privileges:
+## Manage the service
 
 ```bash
-sudo useradd -r -s /bin/false -d /var/lib/fmpp fmppuser
-sudo chown fmppuser:fmppuser /var/lib/fmpp
+sudo systemctl start fmpp.service
+sudo systemctl stop fmpp.service
+sudo systemctl restart fmpp.service
+sudo systemctl disable fmpp.service
+sudo systemctl is-active fmpp.service
 ```
 
-### Config and Database
-
-Ensure the config file and database directory are accessible:
-
-```bash
-# Verify config exists
-cat /etc/fmpp/fmpp.conf
-
-# Ensure data directory is writable
-sudo mkdir -p /var/lib/fmpp
-sudo chown fmppuser:fmppuser /var/lib/fmpp
-```
-
-Review the config file and adjust `monitor_dir`, `exclude`, and `interval` as needed. See the [Configuration Reference](configuration.md) for all available settings.
-
----
-
-## Customizing the Service
-
-### Monitor a Specific Directory
-
-Edit the `ExecStart` line:
-
-```ini
-[Service]
-ExecStart=/usr/local/bin/fmpp monitor /var/www --interval 30
-```
-
-### Use a Custom Config File
-
-```ini
-[Service]
-ExecStart=/usr/local/bin/fmpp --config /etc/fmpp/production.conf monitor
-```
-
-### Run as Current User
-
-For per-user monitoring, use a template unit:
-
-```ini
-[Unit]
-Description=FMPP file monitor for %i
-
-[Service]
-Type=simple
-User=%i
-ExecStart=/home/%i/.local/bin/fmpp monitor
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Save as `/usr/lib/systemd/system/fmpp@.service`, then:
-
-```bash
-systemctl enable --now fmpp@yourusername
-```
-
-After any service file changes, reload systemd:
+After editing the unit file, reload systemd and restart the service:
 
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl restart fmpp.service
 ```
 
----
-
-## Managing the Service
-
-| Action | Command |
-|--------|---------|
-| Start | `sudo systemctl start fmpp.service` |
-| Stop | `sudo systemctl stop fmpp.service` |
-| Restart | `sudo systemctl restart fmpp.service` |
-| Enable at boot | `sudo systemctl enable fmpp.service` |
-| Disable at boot | `sudo systemctl disable fmpp.service` |
-| Check status | `sudo systemctl status fmpp.service` |
-| Check if active | `sudo systemctl is-active fmpp.service` |
-| Check if enabled | `sudo systemctl is-enabled fmpp.service` |
-
----
-
-## Viewing Logs
-
-FMPP logs to the journal. Use `journalctl` to inspect output:
+## Remove the service
 
 ```bash
-# Follow logs in real time
-journalctl -u fmpp.service -f
-
-# Last 100 lines
-journalctl -u fmpp.service -n 100
-
-# Logs since today
-journalctl -u fmpp.service --since today
-
-# Error-level messages only
-journalctl -u fmpp.service -p err
-
-# Specific time range
-journalctl -u fmpp.service --since "2026-01-01" --until "2026-01-02"
-```
-
----
-
-## Removing the Service
-
-```bash
-sudo systemctl stop fmpp.service
-sudo systemctl disable fmpp.service
-sudo rm /usr/lib/systemd/system/fmpp.service
+sudo systemctl disable --now fmpp.service
+sudo rm /etc/systemd/system/fmpp.service
 sudo systemctl daemon-reload
 sudo systemctl reset-failed
 ```
+
+Removing the unit does not remove the config or database. Use `fmpp reset` if you want to delete stored file records and event history; that command permanently clears all monitoring state.

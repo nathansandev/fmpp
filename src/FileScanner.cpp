@@ -14,10 +14,9 @@ std::string globToRegex(const std::string &glob) {
             regex += ".*";
         } else if (c == '?') {
             regex += ".";
-        } else if (c == '.') {
-            regex += "\\.";
-        } else if (c == '/') {
-            regex += "/";
+        } else if (std::string("\\.^$|()[]{}+").find(c) != std::string::npos) {
+            regex += "\\";
+            regex += c;
         } else {
             regex += c;
         }
@@ -27,13 +26,13 @@ std::string globToRegex(const std::string &glob) {
 }
 
 // Scans a directory and returns a list of files, excluding those matching the exclude patterns.
-std::vector<std::string> FileScanner::scanDirectory(const std::string &directory, const std::vector<std::string> &excludePatterns) {
+std::vector<ScannedFile> FileScanner::scanDirectoryEntries(const std::string &directory, const std::vector<std::string> &excludePatterns) {
     std::vector<std::regex> excludeRegexes;
     for (const auto &pattern : excludePatterns) {
         std::string regexPattern = globToRegex(pattern);
         excludeRegexes.emplace_back(regexPattern);
     }
-    std::vector<std::string> files;
+    std::vector<ScannedFile> files;
     for (auto &p : fs::recursive_directory_iterator(directory)) {
         if (fs::is_regular_file(p.path())) {
             auto relPath = fs::relative(p.path(), directory).string();
@@ -45,10 +44,16 @@ std::vector<std::string> FileScanner::scanDirectory(const std::string &directory
                     break;
                 }
             }
-            if (!excluded) {
-                files.push_back(p.path().string());
-            }
+            files.push_back({fs::absolute(p.path()).lexically_normal().string(), excluded});
         }
+    }
+    return files;
+}
+
+std::vector<std::string> FileScanner::scanDirectory(const std::string &directory, const std::vector<std::string> &excludePatterns) {
+    std::vector<std::string> files;
+    for (const auto &entry : scanDirectoryEntries(directory, excludePatterns)) {
+        if (!entry.excluded) files.push_back(entry.path);
     }
     return files;
 }

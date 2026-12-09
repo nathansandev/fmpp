@@ -2,9 +2,9 @@
 
 Guides for installing, configuring, and running FMPP.
 
-- **[Command Reference](commands.md)** — All CLI commands, flags, and usage examples
-- **[Configuration](configuration.md)** — Config file format, settings, and priority order
-- **[Systemd Service](service.md)** — Running FMPP as a background service
+- **[Command Reference](commands.md)** — CLI commands, flags, and usage examples
+- **[Configuration](configuration.md)** — Config file format, settings, and precedence
+- **[Systemd Service](service.md)** — Run FMPP as a background service
 
 ## For Developers
 

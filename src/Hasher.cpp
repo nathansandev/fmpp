@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <vector>
 #include <stdexcept>
+#include <memory>
 
 // Computes the SHA-256 hash of a file.
 std::string Hasher::computeSHA256(const std::string &filePath) {
@@ -14,39 +15,37 @@ std::string Hasher::computeSHA256(const std::string &filePath) {
     unsigned int hashLen = 0;
 
     // Create and initialize the digest context
-    EVP_MD_CTX *mdctx = EVP_MD_CTX_new();
+    using DigestContext = std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)>;
+    DigestContext mdctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
     if (!mdctx) {
         throw std::runtime_error("Failed to create EVP_MD_CTX");
     }
 
     // Initialize digest context for SHA256
-    if (EVP_DigestInit_ex(mdctx, EVP_sha256(), nullptr) != 1) {
-        EVP_MD_CTX_free(mdctx);
+    if (EVP_DigestInit_ex(mdctx.get(), EVP_sha256(), nullptr) != 1) {
         throw std::runtime_error("EVP_DigestInit_ex failed");
     }
 
     // Open the file in binary mode
     std::ifstream file(filePath, std::ios::binary);
     if (!file) {
-        EVP_MD_CTX_free(mdctx);
         throw std::runtime_error("Failed to open file: " + filePath);
     }
 
     // Read file in chunks and update the digest
     while (file.read(reinterpret_cast<char *>(buffer.data()), buffer.size()) || file.gcount() > 0) {
-        if (EVP_DigestUpdate(mdctx, buffer.data(), file.gcount()) != 1) {
-            EVP_MD_CTX_free(mdctx);
+        if (EVP_DigestUpdate(mdctx.get(), buffer.data(), static_cast<std::size_t>(file.gcount())) != 1) {
             throw std::runtime_error("EVP_DigestUpdate failed");
         }
     }
-
-    // Finalize the digest and get the hash value
-    if (EVP_DigestFinal_ex(mdctx, hash, &hashLen) != 1) {
-        EVP_MD_CTX_free(mdctx);
-        throw std::runtime_error("EVP_DigestFinal_ex failed");
+    if (file.bad()) {
+        throw std::runtime_error("Error reading file: " + filePath);
     }
 
-    EVP_MD_CTX_free(mdctx);
+    // Finalize the digest and get the hash value
+    if (EVP_DigestFinal_ex(mdctx.get(), hash, &hashLen) != 1) {
+        throw std::runtime_error("EVP_DigestFinal_ex failed");
+    }
 
     // Convert the hash to a hexadecimal string
     std::stringstream ss;

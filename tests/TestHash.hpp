@@ -48,9 +48,8 @@ TEST_CASE("SHA256 hashing - binary data", "[Hasher]") {
     ofs.close();
 
     std::string hash = Hasher::computeSHA256(testFile);
-    // Hash of these 7 bytes
-    std::string expectedHash = "8f0e2f76e4d1b3a5c9f1b7a6e8c2d4f0a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9";
-    REQUIRE(hash.length() == 64); // SHA256 always produces 64 hex chars
+    std::string expectedHash = "ffe27f491d30e91a43cb85a61ec901955f6b9afbd101bb15b00c43e2982097d1";
+    REQUIRE(hash == expectedHash);
 
     fs::remove(testFile);
 }

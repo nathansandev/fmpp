@@ -2,10 +2,14 @@
 # Purpose: Enhanced CMake configuration with git-based versioning and all Makefile targets
 # This replaces the Makefile with pure CMake functionality
 
-cmake_minimum_required(VERSION 3.30)
+cmake_minimum_required(VERSION 3.16)
 project(fmpp LANGUAGES CXX)
+include(GNUInstallDirs)
+set(FMPP_SYSCONFDIR "/etc" CACHE PATH "System configuration directory for FMPP")
 
-set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 # =============================================================================
 # Git-based version management
@@ -132,38 +136,10 @@ message(STATUS "Build Date: ${FMPP_BUILD_DATE}")
 message(STATUS "============================================")
 
 # =============================================================================
-# Find required packages using pkg-config
+# Find required packages
 # =============================================================================
-find_package(PkgConfig REQUIRED)
-
-# OpenSSL via pkg-config
-pkg_check_modules(OPENSSL REQUIRED openssl)
-if(OPENSSL_FOUND)
-    message(STATUS "OpenSSL: ${OPENSSL_VERSION} (via pkg-config)")
-else()
-    message(FATAL_ERROR "OpenSSL not found. Install libssl-dev or equivalent.")
-endif()
-
-# SQLite3 via pkg-config
-pkg_check_modules(SQLITE3 REQUIRED sqlite3)
-if(SQLITE3_FOUND)
-    message(STATUS "SQLite3: ${SQLITE3_VERSION} (via pkg-config)")
-else()
-    message(FATAL_ERROR "SQLite3 not found. Install libsqlite3-dev or equivalent.")
-endif()
-
-# Create imported targets for pkg-config results
-add_library(OpenSSL::Crypto INTERFACE IMPORTED)
-set_target_properties(OpenSSL::Crypto PROPERTIES
-    INTERFACE_INCLUDE_DIRECTORIES "${OPENSSL_INCLUDE_DIRS}"
-    INTERFACE_LINK_LIBRARIES "${OPENSSL_LIBRARIES}"
-)
-
-add_library(SQLite3::SQLite3 INTERFACE IMPORTED)
-set_target_properties(SQLite3::SQLite3 PROPERTIES
-    INTERFACE_INCLUDE_DIRECTORIES "${SQLITE3_INCLUDE_DIRS}"
-    INTERFACE_LINK_LIBRARIES "${SQLITE3_LIBRARIES}"
-)
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+find_package(SQLite3 3.24 REQUIRED)
 
 # =============================================================================
 # Define source files
@@ -186,10 +162,11 @@ target_compile_definitions(fmpp PRIVATE
     FMPP_VERSION_STRING="${FMPP_VERSION_STRING}"
     FMPP_VERSION_COMMIT="${FMPP_COMMIT}"
     FMPP_VERSION_BUILD_DATE="${FMPP_BUILD_DATE}"
+    FMPP_SYSCONFDIR="${FMPP_SYSCONFDIR}"
 )
 
 # Link necessary libraries
-target_link_libraries(fmpp PRIVATE SQLite3::SQLite3 OpenSSL::Crypto stdc++fs)
+target_link_libraries(fmpp PRIVATE SQLite::SQLite3 OpenSSL::Crypto)
 
 # =============================================================================
 # Compiler flags
@@ -213,7 +190,7 @@ if(BUILD_TESTS AND EXISTS "${CMAKE_SOURCE_DIR}/external/Catch2/CMakeLists.txt")
     )
     
     add_executable(tests tests/TestMain.cpp ${TEST_SRC_FILES})
-    target_link_libraries(tests PRIVATE Catch2::Catch2WithMain SQLite3::SQLite3 OpenSSL::Crypto)
+    target_link_libraries(tests PRIVATE Catch2::Catch2WithMain SQLite::SQLite3 OpenSSL::Crypto)
 
     # Enable testing
     enable_testing()
@@ -228,27 +205,18 @@ if(BUILD_TESTS AND EXISTS "${CMAKE_SOURCE_DIR}/external/Catch2/CMakeLists.txt")
         COMMENT "Running test suite"
     )
 elseif(BUILD_TESTS)
-    message(WARNING "BUILD_TESTS is ON but Catch2 submodule not found. Skipping test build.")
-    message(STATUS "To build tests, run: git submodule update --init --recursive")
+    message(FATAL_ERROR "BUILD_TESTS is ON but Catch2 is missing. Run: git submodule update --init --recursive")
 endif()
 
 # =============================================================================
 # Installation
 # =============================================================================
-install(TARGETS fmpp
-    RUNTIME DESTINATION ${CMAKE_INSTALL_PREFIX}/bin
-)
+install(TARGETS fmpp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 # Install config file
 install(FILES fmpp.conf
-    DESTINATION /etc/fmpp
+    DESTINATION ${FMPP_SYSCONFDIR}/fmpp
     PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
-)
-
-# Create and install data directory
-install(DIRECTORY
-    DESTINATION /var/lib/fmpp
-    DIRECTORY_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
 )
 
 # =============================================================================
@@ -352,7 +320,7 @@ message(STATUS "============================================")
 message(STATUS "")
 message(STATUS "Common commands:")
 message(STATUS "  cmake --build .                    # Build")
-message(STATUS "  cmake --build . --target show_help # Show all targets")
+message(STATUS "  cmake --build . --target version  # Show version metadata")
 message(STATUS "  cmake --build . --target release   # Create release")
 message(STATUS "  ctest                               # Run tests")
 message(STATUS "============================================")

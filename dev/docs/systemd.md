@@ -1,65 +1,31 @@
 # Systemd Service — Developer Reference
 
-Technical details about the FMPP systemd service file and its integration with the build system.
+The user-facing setup guide is [docs/service.md](../../docs/service.md).
 
-For user-facing setup instructions, see [docs/service.md](../../docs/service.md).
+## Unit lifecycle
 
-## Service File
-
-The sample service file is at `sample/fmpp.service` and is installed manually by the user or via the install script.
+The sample unit at `sample/fmpp.service` runs:
 
 ```ini
-[Unit]
-Description=File Monitoring and Protection Service
-After=network.target
-
-[Service]
 ExecStart=/usr/local/bin/fmpp --config /etc/fmpp/fmpp.conf monitor
-Restart=always
+Restart=on-failure
 User=fmppuser
 Group=fmppuser
 WorkingDirectory=/var/lib/fmpp
-RuntimeDirectory=fmpp
 StateDirectory=fmpp
-
-[Install]
-WantedBy=multi-user.target
+StateDirectoryMode=0750
 ```
 
-### Key Directives
+Systemd creates `/var/lib/fmpp` and assigns it to the configured service account before starting the process. The monitoring directory is configured in `/etc/fmpp/fmpp.conf` and must be readable and traversable by that account. The unit does not configure a reload signal because the application does not implement reload handling.
 
-| Directive | Value | Notes |
-|-----------|-------|-------|
-| `ExecStart` | `fmpp --config /etc/fmpp/fmpp.conf monitor` | Uses system config, runs `monitor` command |
-| `Restart` | `always` | Auto-restart on failure or crash |
-| `User/Group` | `fmppuser` | Dedicated unprivileged system user |
-| `WorkingDirectory` | `/var/lib/fmpp` | Database and runtime data location |
+The service file is installed manually under `/etc/systemd/system/fmpp.service`; neither the installer nor CMake installs or enables it automatically.
 
-## Template Unit
+## Installer paths
 
-A template unit (`fmpp@.service`) allows per-user instances:
-
-```ini
-[Service]
-User=%i
-ExecStart=/home/%i/.local/bin/fmpp monitor
-```
-
-Started with `systemctl start fmpp@username`.
-
-## Integration with Install Script
-
-The `install.sh` script:
-
-- Creates `/etc/fmpp/fmpp.conf` (system) or `~/.config/fmpp/fmpp.conf` (user) with defaults
-- Creates `/var/lib/fmpp/` (system) or `~/.local/share/fmpp/` (user) for database storage
-- Does not install the systemd service file automatically — users do this manually
-
-## File Paths Summary
-
-| Resource | System Install | User Install |
-|----------|---------------|-------------|
+| Resource | System install | User install |
+| --- | --- | --- |
 | Binary | `/usr/local/bin/fmpp` | `~/.local/bin/fmpp` |
 | Config | `/etc/fmpp/fmpp.conf` | `~/.config/fmpp/fmpp.conf` |
 | Database | `/var/lib/fmpp/fmpp.db` | `~/.local/share/fmpp/fmpp.db` |
-| Service | `/usr/lib/systemd/system/fmpp.service` | Template unit or user unit |
+
+Uninstalling keeps configuration and stored data by default. `install.sh uninstall --system --purge` removes the system config and database; `--user --purge` removes the user config and data.

@@ -19,6 +19,12 @@ cd "$(dirname "$0")/.."
 BUILD_DIR="build"
 RELEASE_DIR="$BUILD_DIR/release"
 
+# Configure a fresh checkout and ensure the release binary exists.
+if [ ! -f "$BUILD_DIR/CMakeCache.txt" ]; then
+    cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
+fi
+cmake --build "$BUILD_DIR" --config Release --target fmpp
+
 # Create release directory
 mkdir -p "$RELEASE_DIR"
 
@@ -51,8 +57,8 @@ else
 fi
 
 # Parse version for filename (remove special characters)
-VERSION_SHORT=$(echo "$VERSION" | sed 's/-dev+.*//')
-VERSION_CLEAN=$(echo "$VERSION_SHORT" | sed 's/^v//')
+VERSION_SHORT="${VERSION%%-dev+*}"
+VERSION_CLEAN="${VERSION_SHORT#v}"
 
 # Create release filenames
 RELEASE_BINARY="fmpp-${VERSION_CLEAN}-${PLATFORM}-${ARCH}"

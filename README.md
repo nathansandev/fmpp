@@ -1,213 +1,150 @@
 <div align="center">
-  <a name="readme-top"></a>
 
-  # 🗂️👀 FMPP - File Monitor ++
+# FMPP - File Monitor ++
 
-  ![C++](https://img.shields.io/badge/C++-17-blue?logo=c%2B%2B)
-  ![License](https://img.shields.io/badge/License-GPL--3.0-green.svg)
-  ![Platform](https://img.shields.io/badge/Platform-Linux-orange?logo=linux)
-  ![Build](https://img.shields.io/badge/Build-CMake-blue?logo=cmake)
+![C++](https://img.shields.io/badge/C++-17-blue?logo=c%2B%2B)
+![License](https://img.shields.io/badge/License-GPL--3.0-green.svg)
+![Platform](https://img.shields.io/badge/Platform-Linux-orange?logo=linux)
+![Build](https://img.shields.io/badge/Build-CMake-blue?logo=cmake)
 
-  ### A robust file integrity monitoring system built with modern C++
+**A Linux file monitoring tool that detects changes and deletions, keeps an event history, and helps you review unexpected changes.**
 
-<p align="center">
-  <a href="docs/commands.md"><strong>Commands</strong></a>
-  ·
-  <a href="docs/configuration.md"><strong>Configuration</strong></a>
-  ·
-  <a href="docs/service.md"><strong>Systemd Service</strong></a>
-</p>
+[Commands](docs/commands.md) · [Configuration](docs/configuration.md) · [Systemd service](docs/service.md)
+
 </div>
 
----
+## What it does
 
-## 📖 Overview
+FMPP monitors selected directories by scanning them at a configurable interval. It detects modifications, new files, deletions, and files that reappear. Each scan compares file contents using SHA-256 hashes and stores the latest observations alongside trusted values in a local SQLite database.
 
-**FMPP** (File Monitor ++) is a high-performance command-line tool designed for real-time file integrity monitoring. Leveraging SHA256 cryptographic hashing and SQLite for persistent storage, FMPP provides enterprise-grade file surveillance capabilities for Linux systems.
+Review events with `history`, inspect file status with `report` or `check`, and use `accept` after reviewing a modification. FMPP keeps the existing trusted value until you approve the observed change. A deletion is recorded only after a full scan completes successfully; excluded files are not reported as deleted.
 
-Built with **modern C++17**, FMPP combines the power of **OpenSSL** for cryptographic operations with **SQLite3** for efficient data management, delivering a lightweight yet powerful solution for tracking file system changes.
+FMPP stores event history in the same local database as monitoring state. It does not automatically prune events, and the history is not tamper-evident.
 
-### Key Characteristics
+## Features
 
-- **Cryptographic Integrity** — SHA256-based file change detection via OpenSSL EVP
-- **Persistent Storage** — SQLite3 database for audit-grade file metadata
-- **Flexible Monitoring** — Real-time surveillance with configurable polling intervals
-- **Pattern Matching** — Glob-based exclusion patterns for intelligent filtering
-- **System Integration** — Native systemd service support for background operation
-- **Cross-Distribution** — Compatible with Debian, Ubuntu, Fedora, Arch, and openSUSE
+- Polling-based monitoring of configured directories
+- Detection of file modifications, additions, deletions, and reappearances
+- Per-file event history with UTC timestamps
+- SHA-256 integrity checks, with explicit review and acceptance of changes
+- Recursive directory scans with configurable `*` and `?` exclusion patterns
+- SQLite storage for monitoring state and event history
+- Optional systemd service for background monitoring
 
----
+## Requirements
 
-## 📋 Commands
+- Linux
+- CMake 3.16 or newer
+- A C++17-capable compiler
+- OpenSSL development headers and libraries
+- SQLite 3.24 or newer, with development headers and libraries
+- Catch2 v3 submodule for the test suite
 
-| Command   | Description                                                  |
-| --------- | ------------------------------------------------------------ |
-| `init`    | Initialize the SQLite database for file tracking             |
-| `scan`    | Deep directory traversal with SHA256 fingerprinting          |
-| `monitor` | Continuous file surveillance with customizable intervals     |
-| `check`   | Integrity verification against stored baselines              |
-| `report`  | Comprehensive audit trail of all tracked file records        |
-| `reset`   | Database reinitialization for fresh monitoring cycles        |
-| `exclude` | Glob pattern matching (`*.log`, `build/*`, `node_modules/*`) |
+Prebuilt releases target Linux x86_64.
 
----
+## Install
 
-## 🚀 Installation
-
-### Quick Install (Recommended)
+Install the latest prebuilt binary for Linux x86_64:
 
 ```bash
-# System-wide
-curl -sL https://github.com/nathansandev/fmpp/releases/latest/download/install.sh | bash -s -- install --system
-
-# User-local
-curl -sL https://github.com/nathansandev/fmpp/releases/latest/download/install.sh | bash -s -- install --user
+curl --fail --location --show-error https://github.com/nathansandev/fmpp/releases/latest/download/install.sh \
+  | bash -s -- install --user
 ```
 
-### Build from Source
+Use `--system` for a system-wide installation. The installer creates a config file if one does not already exist. Set `monitor_dir` in that file before using `fmpp monitor` without a directory argument.
+
+Build and install from a checkout:
 
 ```bash
-git clone https://github.com/nathansandev/fmpp.git
+git clone --recurse-submodules https://github.com/nathansandev/fmpp.git
 cd fmpp
-./install.sh -b install --system
+./install.sh --build install --user
 ```
 
-The build script detects your distribution and installs all required dependencies (`cmake`, `libssl-dev`, `libsqlite3-dev`) automatically.
+The installer can install build dependencies on Debian/Ubuntu, Fedora, Arch, and openSUSE. To build manually, see [dev/docs/build.md](dev/docs/build.md).
 
-### Manual Binary Download
+## Quick start
 
-Download the latest binary from the [releases page](https://github.com/nathansandev/fmpp/releases/latest), then:
+Create a sample directory and run an initial scan to start monitoring its files:
 
 ```bash
-chmod +x fmpp-*-linux-amd64
-sudo mv fmpp-*-linux-amd64 /usr/local/bin/fmpp
+mkdir -p example
+printf '<h1>Welcome to the example site</h1>\n' > example/index.html
+fmpp --db ./fmpp.db scan ./example --exclude '*.log' --exclude 'build/*'
+fmpp --db ./fmpp.db report
+fmpp --db ./fmpp.db history
 ```
 
-### Verify
+Start continuous monitoring in one terminal, using the same exclusions as the initial scan:
 
 ```bash
-fmpp --version
+fmpp --db ./fmpp.db monitor ./example --interval 5 --exclude '*.log' --exclude 'build/*'
 ```
 
----
-
-## 📚 Usage
-
-### Basic Syntax
+In another terminal, change the tracked file. FMPP reports the change and records it in the event history. Stop monitoring with `Ctrl+C`, then review and accept the change:
 
 ```bash
-fmpp [--config <config_file>] [--db <database_file>] <command> [options]
+printf '<h1>The example site has been updated</h1>\n' > example/index.html
+fmpp --db ./fmpp.db history ./example/index.html
+fmpp --db ./fmpp.db check ./example/index.html
+fmpp --db ./fmpp.db accept ./example/index.html
 ```
 
-### Initialize Database
+## Commands
 
-```bash
-fmpp init
-```
+| Command | Purpose |
+| --- | --- |
+| `init` | Initialize the database schema. Other commands create it when needed. |
+| `scan <directory>` | Scan a directory and record detected file changes and deletions. |
+| `monitor [directory]` | Continuously scan a directory at the configured interval. |
+| `check <path>` | Check whether a file or files in a directory have changed. |
+| `accept <path>` | Approve a reviewed change for tracked files. |
+| `report` | Show tracked file status and trusted and observed hashes. |
+| `history [file]` | Review recorded monitoring events, optionally for one file. |
+| `reset` | Delete all file records and event history. |
 
-### Scan a Directory
+See the [command reference](docs/commands.md) for options, behavior, and examples.
 
-```bash
-fmpp scan /var/www --exclude "*.log" --exclude "build/*"
-```
+## Configuration
 
-### Monitor Continuously
+FMPP reads the first existing default config in this order:
 
-```bash
-fmpp monitor /var/www --exclude "*.tmp" --interval 30
-```
+1. `$XDG_CONFIG_HOME/fmpp/fmpp.conf`
+2. `$HOME/.config/fmpp/fmpp.conf`
+3. `/etc/fmpp/fmpp.conf`
 
-### Check Integrity
-
-```bash
-fmpp check /var/www
-```
-
-### View Report
-
-```bash
-fmpp report
-```
-
-### Reset Database
-
-```bash
-fmpp reset
-```
-
-### Configuration
-
-FMPP uses an INI-style configuration file:
-
-| Installation | Path                       |
-| ------------ | -------------------------- |
-| System-wide  | `/etc/fmpp/fmpp.conf`      |
-| User-local   | `~/.config/fmpp/fmpp.conf` |
+Use `--config <file>` to select a config file explicitly. A config file can set the database, default monitoring directory, exclusions, and interval:
 
 ```ini
-db_path=/var/lib/fmpp/fmpp.db
-monitor_dir=/var/www
-exclude=*.log,build/*,node_modules/*
+db_path=./fmpp.db
+monitor_dir=./example
+exclude=*.log,build/*,.git/*
 interval=60
 ```
 
----
+The built-in interval is 60 seconds. Command-line `--db` overrides the configured database path; `--exclude` patterns are added to configured exclusions; `--interval` overrides the interval for `monitor`. See the [configuration reference](docs/configuration.md) for details.
 
-## 🏗️ Architecture
-
-```
-┌─────────────┐     ┌──────────────┐     ┌─────────────┐
-│ FileScanner │────►│    Hasher    │────►│  Database   │
-│ (traverse)  │     │  (SHA256)    │     │  (SQLite3)  │
-└─────────────┘     └──────────────┘     └──────┬──────┘
-                                                │
-                    ┌──────────────┐            │
-                    │    Alert     │◄───────────┘
-                    │ (notify)     │
-                    └──────────────┘
-```
-
-- **FileScanner** — Recursive directory traversal with glob-based exclusion
-- **Hasher** — SHA256 computation via OpenSSL EVP API (32KB chunked reads)
-- **Database** — SQLite3 storage layer with prepared statements
-- **Alert** — Change notification on hash mismatch
-
----
-
-## 🛠️ Systemd Service
-
-Run FMPP as a background service for continuous monitoring:
+## Build and test
 
 ```bash
-# Install and enable
-sudo cp sample/fmpp.service /usr/lib/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now fmpp.service
-
-# Verify
-sudo systemctl status fmpp.service
-
-# View logs
-journalctl -u fmpp.service -f
+git submodule update --init --recursive
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
----
+To install the binary and system config with CMake, use `sudo cmake --install build`. The system config is installed under `/etc/fmpp`; create `/var/lib/fmpp` with suitable permissions before using its default database path outside systemd. For manual installation and build targets, see the [build guide](dev/docs/build.md).
 
-## 🗑️ Uninstallation
+## Run with systemd
+
+FMPP includes an example unit at [sample/fmpp.service](sample/fmpp.service). Configure the monitoring directory and service account permissions before enabling the service. Follow the [systemd service guide](docs/service.md).
+
+## Uninstall
+
+Remove the executable while keeping the config and stored database:
 
 ```bash
-# Remove FMPP
-./install.sh uninstall --system     # or --user
-
-# Remove systemd service (if configured)
-sudo systemctl stop fmpp.service
-sudo systemctl disable fmpp.service
-sudo rm /usr/lib/systemd/system/fmpp.service
-sudo systemctl daemon-reload
+./install.sh uninstall --user
 ```
 
----
-
-## 📄 License
-
-This project is licensed under the GPL-3.0 License — see the [LICENSE](LICENSE) file for details.
+Use `--system` for a system installation. Add `--purge` only if you also want to permanently remove FMPP's config and stored data.

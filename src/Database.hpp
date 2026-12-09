@@ -1,47 +1,60 @@
 #ifndef DATABASE_H
 #define DATABASE_H
 
+#include <cstdint>
+#include <sqlite3.h>
 #include <string>
 #include <vector>
-#include <sqlite3.h>
 
-// FileRecord struct represents a record of a file in the database.
 struct FileRecord {
     std::string path;
-    std::string hash;
+    std::string hash; // Trusted baseline hash.
+    std::string observed_hash;
     std::string last_modified;
+    bool present = true;
 };
 
-// Database class manages SQLite database operations for file monitoring.
+struct FileEvent {
+    std::int64_t id = 0;
+    std::string event_type;
+    std::string path;
+    std::string occurred_at;
+    std::string previous_hash;
+    std::string current_hash;
+};
+
 class Database {
   public:
-    // Constructor initializes the database connection.
-    Database(const std::string &dbPath);
-
-    // Destructor closes the database connection.
+    explicit Database(const std::string &dbPath);
+    Database(const Database &) = delete;
+    Database &operator=(const Database &) = delete;
     ~Database();
 
-    // Initializes the database schema.
     bool init();
-
-    // Inserts or updates a file record in the database.
     bool insertOrUpdateFile(const std::string &filePath, const std::string &hash, const std::string &lastModified);
-
-    // Checks if a file exists in the database and retrieves its stored hash.
     bool fileExists(const std::string &filePath, std::string &storedHash);
-
-    // Retrieves all file records from the database.
+    bool getFileRecord(const std::string &filePath, FileRecord &record);
     std::vector<FileRecord> getAllRecords();
+    std::vector<FileEvent> getEvents(const std::string &path = "");
 
-    // Resets the database by dropping and recreating the files table.
+    std::int64_t beginScan(const std::string &root);
+    std::string observeFile(std::int64_t scanId, const std::string &root, const std::string &filePath,
+                            const std::string &hash, const std::string &lastModified);
+    void markPathSeen(std::int64_t scanId, const std::string &filePath);
+    std::vector<std::string> completeScan(std::int64_t scanId, const std::string &root,
+                                         const std::vector<std::string> &seenPaths);
+    bool acceptFile(const std::string &filePath, const std::string &hash, const std::string &lastModified);
     bool reset();
 
   private:
     sqlite3 *db;
     std::string dbPath;
 
-    // Executes a SQL statement and returns true if successful.
     bool executeSQL(const std::string &sql);
+    void recordEvent(std::int64_t scanId, const std::string &eventType, const std::string &filePath,
+                     const std::string &previousHash, const std::string &currentHash);
+    void migrateFileColumns();
+    void normalizeStoredPaths();
 };
 
 #endif // DATABASE_H

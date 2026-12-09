@@ -1,126 +1,80 @@
 # Build Guide
 
-Building FMPP from source using CMake.
+FMPP uses CMake and requires CMake 3.16 or newer, a C++17-capable compiler, OpenSSL development files, and SQLite 3.24 or newer development files.
 
-## Quick Start
+## Build and test
+
+Clone with the Catch2 submodule, then configure and build:
 
 ```bash
-git clone https://github.com/nathansandev/fmpp.git
+git clone --recurse-submodules https://github.com/nathansandev/fmpp.git
 cd fmpp
-mkdir build && cd build
-cmake ..
-make
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
-## Prerequisites
+If the submodule was not cloned, initialize it with `git submodule update --init --recursive`. Set `-DBUILD_TESTS=OFF` to build only the application.
 
-| Dependency | Debian/Ubuntu | Fedora | Arch |
-|-----------|---------------|--------|------|
-| CMake 3.30+ | `cmake` | `cmake` | `cmake` |
-| C++23 compiler | `build-essential` | `gcc-c++` | `base-devel` |
-| OpenSSL dev | `libssl-dev` | `openssl-devel` | `openssl` |
-| SQLite3 dev | `libsqlite3-dev` | `sqlite-devel` | `sqlite` |
+## Dependencies
 
-The install script handles dependency installation automatically. See the README for details.
+| Dependency | Debian/Ubuntu package | Fedora package | Arch package |
+| --- | --- | --- | --- |
+| CMake 3.16+ | `cmake` | `cmake` | `cmake` |
+| C++17 compiler | `build-essential` | `gcc-c++` | `base-devel` |
+| OpenSSL development files | `libssl-dev` | `openssl-devel` | `openssl` |
+| SQLite 3.24+ development files | `libsqlite3-dev` | `sqlite-devel` | `sqlite` |
+| Catch2 v3 (tests) | `external/Catch2` submodule | `external/Catch2` submodule | `external/Catch2` submodule |
 
-## Build Targets
+The installer can install distribution packages for supported Linux distributions. The compiler and CMake versions from the distribution must meet the requirements above.
 
-All commands run from the `build/` directory:
-
-| Target | Command | Description |
-|--------|---------|-------------|
-| Build | `make` | Compile the `fmpp` binary |
-| Run | `make run` | Build and print version info |
-| Version | `make version` | Display version from git tags |
-| Clean | `make clean` | Remove build artifacts |
-| Distclean | `make distclean` | Remove entire build directory |
-| Release | `make release` | Create versioned release artifacts |
-| Install | `make install` | Install to `/usr/local/bin` (requires sudo) |
-| Tests | `ctest` | Run the Catch2 test suite |
-
-## Build Variants
+## Build options and targets
 
 ```bash
-# Release (default, optimized)
-cmake -DCMAKE_BUILD_TYPE=Release ..
+# Debug build
+cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-debug
 
-# Debug (symbols, no optimization)
-cmake -DCMAKE_BUILD_TYPE=Debug ..
+# Build without Catch2 tests
+cmake -S . -B build-app -DBUILD_TESTS=OFF
+cmake --build build-app
+
+# Run FMPP's version command
+cmake --build build --target run
+
+# Print version metadata
+cmake --build build --target version
 ```
 
-## Custom Install Prefix
+Additional targets include `debug`, `release_build`, `release`, `run_tests`, and `distclean`. `ctest --test-dir build --output-on-failure` is the recommended test command.
+
+## Install
 
 ```bash
-cmake -DCMAKE_INSTALL_PREFIX=/opt/fmpp ..
-make install
+sudo cmake --install build
 ```
 
-## Disabling Tests
+The executable uses CMake's install bindir. The system config is installed under `/etc/fmpp` by default. Override that path at configure time with `-DFMPP_SYSCONFDIR=/path`. The system config's default database is `/var/lib/fmpp/fmpp.db`; create that directory with suitable permissions before running the executable directly. The sample systemd unit creates it through `StateDirectory=fmpp`.
+
+Set `-DCMAKE_INSTALL_PREFIX=/opt/fmpp` to change the executable prefix. This does not change the system configuration directory unless `FMPP_SYSCONFDIR` is also set.
+
+## Versioning and release artifacts
+
+CMake derives version metadata from Git tags at configure time:
+
+| Git state | Version form |
+| --- | --- |
+| Exact version tag | `vMAJOR.MINOR.PATCH` |
+| Commits after a version tag | `vMAJOR.MINOR.PATCH-dev+COUNT.SHA` |
+| No version tags | `v0.0.0-dev+COUNT.SHA` |
+| No Git metadata | `v0.0.0` |
+
+The binary reports its embedded version, commit, and build date with `fmpp --version`. `scripts/generate_version.sh` remains available for generating the legacy `build/version.h` and `build/version.txt` files.
+
+The release workflow publishes a Linux x86_64 binary, installer, and SHA-256 checksums. Create local release artifacts with:
 
 ```bash
-cmake -DBUILD_TESTS=OFF ..
-make
+cmake --build build --target release
 ```
 
-Tests require the Catch2 submodule. Initialize it with:
-
-```bash
-git submodule update --init --recursive
-```
-
----
-
-## Version System
-
-All versions are derived from git tags at configure time via CMake functions in `CMakeLists.txt`. The helper script `scripts/generate_version.sh` produces `build/version.txt` for runtime fallback.
-
-| Git State | Version Format | Example |
-|-----------|---------------|---------|
-| On exact tag | `vMAJOR.MINOR.PATCH` | `v1.2.3` |
-| After tag | `vMAJOR.MINOR.PATCH-dev+COUNT.SHA` | `v1.2.3-dev+5.be9c881` |
-| No tags | `v0.0.0-dev+COUNT.SHA` | `v0.0.0-dev+19.be9c881` |
-| No git repo | `v0.0.0` | `v0.0.0` |
-
-Version information is injected as compile definitions and reported by `fmpp --version`.
-
----
-
-## Release Artifacts
-
-Running `make release` produces versioned files in `build/release/`:
-
-| File | Format |
-|------|--------|
-| Binary | `fmpp-{VERSION}-{PLATFORM}-{ARCH}` |
-| Installer | `fmpp-{VERSION}-install.sh` |
-| Checksums | `fmpp-{VERSION}-SHA256SUMS` |
-
-Alternatively, use the standalone script:
-
-```bash
-bash scripts/create_release.sh
-```
-
----
-
-## Directory Layout
-
-```
-fmpp/
-├── CMakeLists.txt              Build configuration
-├── src/                        Application source
-├── tests/                      Catch2 test suite
-├── scripts/
-│   ├── generate_version.sh     Version extraction from git
-│   └── create_release.sh       Release artifact creation
-├── sample/                     Sample systemd service
-├── external/                   Catch2 submodule
-├── docs/                       User documentation
-├── dev/docs/                   Developer documentation
-├── install.sh                  Unified install/uninstall script
-├── fmpp.conf                   Default configuration
-└── build/                      Build output (gitignored)
-    ├── fmpp                    Compiled binary
-    ├── version.txt             Version metadata
-    └── release/                Release artifacts
-```
+The artifacts are written under `build/release/`.

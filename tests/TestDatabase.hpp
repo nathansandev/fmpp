@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <fstream>
 #include <filesystem>
+#include <unistd.h>
 
 #include "../src/Database.hpp"
 
@@ -153,7 +154,7 @@ TEST_CASE("Database - empty path", "[Database]") {
     fs::remove(testDB);
 }
 
-// Test special characters in path - simplified (avoid SQL injection issues)
+// Test ordinary special characters in stored paths.
 TEST_CASE("Database - special characters in path", "[Database]") {
     std::string testDB = getTestDBPath();
     Database db(testDB);
@@ -166,6 +167,21 @@ TEST_CASE("Database - special characters in path", "[Database]") {
     REQUIRE(db.fileExists(filePath, storedHash) == true);
     REQUIRE(storedHash == "hash");
     
+    fs::remove(testDB);
+}
+
+TEST_CASE("Database - SQL-like paths are stored as data", "[Database]") {
+    std::string testDB = getTestDBPath();
+    Database db(testDB);
+    REQUIRE(db.init());
+
+    const std::string filePath = "/tmp/quote' ; DROP TABLE files; --.txt";
+    REQUIRE(db.insertOrUpdateFile(filePath, "hash", "time"));
+    std::string storedHash;
+    REQUIRE(db.fileExists(filePath, storedHash));
+    CHECK(storedHash == "hash");
+    CHECK(db.getAllRecords().size() == 1);
+
     fs::remove(testDB);
 }
 
@@ -203,6 +219,96 @@ TEST_CASE("Database - unicode path", "[Database]") {
     REQUIRE(db.fileExists(filePath, storedHash) == true);
     REQUIRE(storedHash == "unicodehash");
     
+    fs::remove(testDB);
+}
+
+TEST_CASE("Database - completed scans record modifications, deletions, and reappearance", "[Database][History]") {
+    const std::string testDB = getTestDBPath();
+    Database db(testDB);
+    REQUIRE(db.init());
+    const std::string root = fs::absolute("fmpp_scan_history_root").lexically_normal().string();
+    const std::string path = (fs::path(root) / "file.txt").string();
+
+    const auto firstScan = db.beginScan(root);
+    CHECK(db.observeFile(firstScan, root, path, "hash-1", "time-1") == "tracked");
+    CHECK(db.completeScan(firstScan, root, {path}).empty());
+
+    const auto secondScan = db.beginScan(root);
+    CHECK(db.observeFile(secondScan, root, path, "hash-2", "time-2") == "modified");
+    CHECK(db.completeScan(secondScan, root, {path}).empty());
+    FileRecord record;
+    REQUIRE(db.getFileRecord(path, record));
+    CHECK(record.hash == "hash-1");
+    CHECK(record.observed_hash == "hash-2");
+
+    REQUIRE(db.acceptFile(path, "hash-2", "time-2"));
+    REQUIRE(db.getFileRecord(path, record));
+    CHECK(record.hash == "hash-2");
+
+    const auto thirdScan = db.beginScan(root);
+    const auto deleted = db.completeScan(thirdScan, root, {});
+    REQUIRE(deleted.size() == 1);
+    CHECK(deleted.front() == path);
+    REQUIRE(db.getFileRecord(path, record));
+    CHECK_FALSE(record.present);
+
+    const auto fourthScan = db.beginScan(root);
+    CHECK(db.observeFile(fourthScan, root, path, "hash-3", "time-3") == "reappeared");
+    CHECK(db.completeScan(fourthScan, root, {path}).empty());
+    REQUIRE(db.getFileRecord(path, record));
+    CHECK(record.hash == "hash-2");
+    CHECK(record.observed_hash == "hash-3");
+    CHECK(record.present);
+
+    const auto events = db.getEvents(path);
+    REQUIRE(events.size() == 5);
+    CHECK(events[0].event_type == "reappeared");
+    CHECK(events[1].event_type == "deleted");
+    CHECK(events[2].event_type == "baseline_accepted");
+    CHECK(events[3].event_type == "modified");
+    CHECK(events[4].event_type == "tracked");
+    fs::remove(testDB);
+}
+
+TEST_CASE("Database - excluded paths are not marked deleted", "[Database][History]") {
+    const std::string testDB = getTestDBPath();
+    Database db(testDB);
+    REQUIRE(db.init());
+    const std::string root = fs::absolute("fmpp_excluded_root").lexically_normal().string();
+    const std::string path = (fs::path(root) / "keep.log").string();
+
+    const auto firstScan = db.beginScan(root);
+    CHECK(db.observeFile(firstScan, root, path, "hash", "time") == "tracked");
+    db.completeScan(firstScan, root, {path});
+
+    const auto secondScan = db.beginScan(root);
+    db.markPathSeen(secondScan, path);
+    CHECK(db.completeScan(secondScan, root, {path}).empty());
+    FileRecord record;
+    REQUIRE(db.getFileRecord(path, record));
+    CHECK(record.present);
+    CHECK(db.getEvents(path).size() == 1);
+    fs::remove(testDB);
+}
+
+TEST_CASE("Database - migrates the previous files schema", "[Database][Migration]") {
+    const std::string testDB = getTestDBPath();
+    sqlite3 *legacy = nullptr;
+    REQUIRE(sqlite3_open(testDB.c_str(), &legacy) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(legacy,
+                         "CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE, hash TEXT, last_modified TEXT);"
+                         "INSERT INTO files(path, hash, last_modified) VALUES ('legacy_file.txt', 'old-hash', 'old-time');",
+                         nullptr, nullptr, nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_close(legacy) == SQLITE_OK);
+
+    Database db(testDB);
+    REQUIRE(db.init());
+    FileRecord record;
+    const std::string normalizedPath = fs::absolute("legacy_file.txt").lexically_normal().string();
+    REQUIRE(db.getFileRecord(normalizedPath, record));
+    CHECK(record.hash == "old-hash");
+    CHECK(record.observed_hash == "old-hash");
+    CHECK(record.present);
     fs::remove(testDB);
 }
 

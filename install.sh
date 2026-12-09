@@ -35,6 +35,7 @@ NC='\033[0m' # No Color
 
 # Flags
 BUILD_FROM_SOURCE=false
+PURGE_DATA=false
 
 # Usage message
 usage() {
@@ -43,6 +44,7 @@ Usage: $0 [options] {install|uninstall} [--system|--user]
 
 Options:
   -b, --build      Build from source instead of downloading pre-built binary
+  --purge          Remove config and stored data during uninstall
 
 Commands:
   install          Install FMPP
@@ -90,6 +92,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --system|--user)
             MODE="$1"
+            shift
+            ;;
+        --purge)
+            PURGE_DATA=true
             shift
             ;;
         *)
@@ -154,6 +160,7 @@ detect_distro() {
         exit 1
     fi
 
+    # shellcheck source=/etc/os-release
     . /etc/os-release
     DISTRO=""
     case "$ID" in
@@ -166,7 +173,7 @@ detect_distro() {
         arch)
             DISTRO="arch"
             ;;
-        opensuse|suse|opensuse-tumbleweed)
+        opensuse|opensuse-leap|opensuse-tumbleweed|suse)
             DISTRO="suse"
             ;;
         *)
@@ -236,6 +243,11 @@ install_dependencies() {
 install_from_download() {
     echo -e "${BLUE}Starting FMPP installation (from pre-built binary)...${NC}"
 
+    if [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
+        echo -e "${RED}Error: Prebuilt releases are currently available for Linux x86_64 only. Use --build on a supported Linux distribution.${NC}"
+        exit 1
+    fi
+
     # Create installation directory if it doesn't exist
     if [ "$USE_SUDO" -eq 1 ]; then
         sudo mkdir -p "$INSTALL_DIR" || check_status "Creating system install directory $INSTALL_DIR"
@@ -245,7 +257,8 @@ install_from_download() {
 
     # Resolve the versioned binary name from the latest release
     echo -e "${YELLOW}Querying latest release from GitHub...${NC}"
-    BINARY_NAME=$(curl -sL "$RELEASES_API" | grep -oP '"name":\s*"fmpp-[0-9]+\.[0-9]+\.[0-9]+-linux-amd64"' | head -1 | grep -oP 'fmpp-[0-9]+\.[0-9]+\.[0-9]+-linux-amd64')
+    RELEASE_JSON=$(curl --fail --location --silent --show-error "$RELEASES_API") || check_status "Querying latest GitHub release"
+    BINARY_NAME=$(printf '%s\n' "$RELEASE_JSON" | grep -oP '"name":\s*"fmpp-[0-9]+\.[0-9]+\.[0-9]+-linux-amd64"' | head -1 | grep -oP 'fmpp-[0-9]+\.[0-9]+\.[0-9]+-linux-amd64')
 
     if [ -z "$BINARY_NAME" ]; then
         echo -e "${RED}Error: Could not find a release binary for your platform.${NC}"
@@ -253,20 +266,65 @@ install_from_download() {
     fi
 
     DOWNLOAD_URL="$DOWNLOAD_BASE/$BINARY_NAME"
+    VERSION="${BINARY_NAME#fmpp-}"
+    VERSION="${VERSION%-linux-amd64}"
+    CHECKSUMS_NAME="fmpp-${VERSION}-SHA256SUMS"
+    DOWNLOAD_DIR=$(mktemp -d) || check_status "Creating temporary download directory"
+    trap 'rm -f "$DOWNLOAD_DIR"/*; rmdir "$DOWNLOAD_DIR"' EXIT
     echo -e "${YELLOW}Downloading $BINARY_NAME...${NC}"
-    curl -sL -o "$BINARY_NAME" "$DOWNLOAD_URL" || check_status "Downloading FMPP"
-    chmod +x "$BINARY_NAME" || check_status "Setting executable permission"
+    curl --fail --location --silent --show-error -o "$DOWNLOAD_DIR/$BINARY_NAME" "$DOWNLOAD_URL" || check_status "Downloading FMPP"
+    curl --fail --location --silent --show-error -o "$DOWNLOAD_DIR/$CHECKSUMS_NAME" "$DOWNLOAD_BASE/$CHECKSUMS_NAME" || check_status "Downloading release checksums"
+    CHECKSUM_ENTRY=$(grep -E "  ${BINARY_NAME}$" "$DOWNLOAD_DIR/$CHECKSUMS_NAME" | head -1)
+    if [ -z "$CHECKSUM_ENTRY" ] || ! (cd "$DOWNLOAD_DIR" && printf '%s\n' "$CHECKSUM_ENTRY" | sha256sum --check --status -); then
+        echo -e "${RED}Error: Release checksum verification failed.${NC}"
+        exit 1
+    fi
+    chmod +x "$DOWNLOAD_DIR/$BINARY_NAME" || check_status "Setting executable permission"
 
     # Install as 'fmpp'
     if [ "$USE_SUDO" -eq 1 ]; then
-        sudo mv "$BINARY_NAME" "$INSTALL_DIR/fmpp" || check_status "Moving binary to $INSTALL_DIR"
+        sudo install -m 0755 "$DOWNLOAD_DIR/$BINARY_NAME" "$INSTALL_DIR/fmpp" || check_status "Installing binary in $INSTALL_DIR"
     else
-        mv "$BINARY_NAME" "$INSTALL_DIR/fmpp" || check_status "Moving binary to $INSTALL_DIR"
+        install -m 0755 "$DOWNLOAD_DIR/$BINARY_NAME" "$INSTALL_DIR/fmpp" || check_status "Installing binary in $INSTALL_DIR"
         add_local_bin_to_path
     fi
 
+    ensure_default_config
+
     echo -e "${GREEN}✓ FMPP installed successfully in $INSTALL_DIR!${NC}"
     echo -e "${BLUE}Run 'fmpp --help' for usage instructions.${NC}"
+}
+
+# Create a safe, editable config only when the user does not already have one.
+ensure_default_config() {
+    local config_file
+    if [ "$USE_SUDO" -eq 1 ]; then
+        config_file="$CONFIG_DIR/fmpp.conf"
+        sudo mkdir -p "$CONFIG_DIR" "$DATA_DIR" || check_status "Creating FMPP config and data directories"
+        if [ ! -f "$config_file" ]; then
+            sudo tee "$config_file" > /dev/null <<EOF
+# FMPP configuration. Set monitor_dir to the directory you want to monitor.
+db_path=$DATA_DIR/fmpp.db
+monitor_dir=
+exclude=*.log,*.tmp,.git/*,build/*
+interval=60
+EOF
+            sudo chmod 644 "$config_file" || check_status "Setting config permissions"
+        fi
+    else
+        config_file="$HOME/.config/fmpp/fmpp.conf"
+        mkdir -p "$(dirname "$config_file")" "$HOME/.local/share/fmpp" || check_status "Creating user config and data directories"
+        if [ ! -f "$config_file" ]; then
+            cat > "$config_file" <<EOF
+# FMPP configuration. Set monitor_dir to the directory you want to monitor.
+db_path=$HOME/.local/share/fmpp/fmpp.db
+monitor_dir=
+exclude=*.log,*.tmp,.git/*,build/*
+interval=60
+EOF
+            chmod 600 "$config_file" || check_status "Setting config permissions"
+        fi
+    fi
 }
 
 # Install function (build from source)
@@ -315,34 +373,7 @@ install_from_source() {
         add_local_bin_to_path
     fi
 
-    # Ensure config file exists
-    if [ ! -f "$CONFIG_DIR/fmpp.conf" ]; then
-        echo -e "${YELLOW}Creating default config file...${NC}"
-        if [ "$USE_SUDO" -eq 1 ]; then
-            sudo mkdir -p "$CONFIG_DIR" || check_status "Creating $CONFIG_DIR"
-        fi
-
-        CONF_FILE="$CONFIG_DIR/fmpp.conf"
-        if [ "$USE_SUDO" -eq 1 ]; then
-            sudo tee "$CONF_FILE" > /dev/null <<EOF
-# File Monitor ++ configuration
-db_path=$DATA_DIR/fmpp.db
-monitor_dir=/var/www
-exclude=*.log,build/*
-interval=60
-EOF
-            sudo chmod 644 "$CONF_FILE" || check_status "Setting permissions of fmpp.conf"
-        else
-            tee "$CONF_FILE" > /dev/null <<EOF
-# File Monitor ++ configuration
-db_path=$DATA_DIR/fmpp.db
-monitor_dir=$HOME/Documents
-exclude=*.log,build/*,node_modules/*
-interval=60
-EOF
-            chmod 644 "$CONF_FILE" || check_status "Setting permissions of fmpp.conf"
-        fi
-    fi
+    ensure_default_config
 
     # Verify installation
     if command -v fmpp >/dev/null 2>&1; then
@@ -373,14 +404,18 @@ uninstall_fmpp() {
         sudo rm -f "$INSTALL_DIR/fmpp" || check_status "Removing binary from $INSTALL_DIR"
         # Also check standard system location
         sudo rm -f "$INSTALL_PREFIX/bin/fmpp"
-        # Remove system config and data directories
-        sudo rm -rf "/etc/fmpp" || check_status "Removing /etc/fmpp"
-        sudo rm -rf "/var/lib/fmpp" || check_status "Removing /var/lib/fmpp"
+        if [ "$PURGE_DATA" = true ]; then
+            sudo rm -rf "/etc/fmpp" "/var/lib/fmpp" || check_status "Removing FMPP config and data"
+        else
+            echo -e "${YELLOW}Keeping /etc/fmpp and /var/lib/fmpp. Use --purge to remove them.${NC}"
+        fi
     else
         rm -f "$INSTALL_DIR/fmpp" || check_status "Removing binary from $INSTALL_DIR"
-        # Remove user config and data directories
-        rm -rf "$HOME/.config/fmpp" 2>/dev/null
-        rm -rf "$HOME/.local/share/fmpp" 2>/dev/null
+        if [ "$PURGE_DATA" = true ]; then
+            rm -rf "$HOME/.config/fmpp" "$HOME/.local/share/fmpp"
+        else
+            echo -e "${YELLOW}Keeping $HOME/.config/fmpp and $HOME/.local/share/fmpp. Use --purge to remove them.${NC}"
+        fi
     fi
 
     # Clean build directory if it exists

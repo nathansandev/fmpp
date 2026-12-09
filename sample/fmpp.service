@@ -1,19 +1,15 @@
 [Unit]
 Description=File Monitoring and Protection Service
-Documentation=https://example.com/fmpp-docs
-After=network.target
+After=local-fs.target
 
 [Service]
 ExecStart=/usr/local/bin/fmpp --config /etc/fmpp/fmpp.conf monitor
-Restart=always
+Restart=on-failure
 User=fmppuser
 Group=fmppuser
-Environment="PATH=/usr/local/bin:/usr/bin:/bin"
 WorkingDirectory=/var/lib/fmpp
-RuntimeDirectory=fmpp
 StateDirectory=fmpp
-ExecReload=/bin/kill -HUP $MAINPID
-KillMode=process
+StateDirectoryMode=0750
 
 [Install]
 WantedBy=multi-user.target

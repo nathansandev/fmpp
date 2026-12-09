@@ -11,11 +11,13 @@ namespace fs = std::filesystem;
 
 // Helper to create test directory structure
 void createTestDir(const std::string& base) {
+    fs::remove_all(base);
     fs::create_directory(base);
     fs::create_directory(base + "/src");
     fs::create_directory(base + "/build");
     fs::create_directory(base + "/include");
     fs::create_directory(base + "/node_modules");
+    fs::create_directory(base + "/node_modules/pkg");
     fs::create_directory(base + "/src/lib");
     
     // Create test files
@@ -54,7 +56,7 @@ TEST_CASE("FileScanner - basic scan", "[FileScanner]") {
     createTestDir(testDir);
     
     auto files = FileScanner::scanDirectory(testDir);
-    REQUIRE(files.size() == 7); // 8 files created, .cpp is excluded
+    REQUIRE(files.size() == 8);
     
     cleanupTestDir(testDir);
 }
@@ -65,7 +67,7 @@ TEST_CASE("FileScanner - exclude build/*", "[FileScanner]") {
     createTestDir(testDir);
     
     auto files = FileScanner::scanDirectory(testDir, {"build/*"});
-    REQUIRE(files.size() == 6);
+    REQUIRE(files.size() == 7);
     for (const auto& f : files) {
         REQUIRE(f.find("/build/") == std::string::npos);
     }
@@ -104,7 +106,7 @@ TEST_CASE("FileScanner - exclude *.log", "[FileScanner]") {
     createTestDir(testDir);
     
     auto files = FileScanner::scanDirectory(testDir, {"*.log"});
-    REQUIRE(files.size() == 5);
+    REQUIRE(files.size() == 6);
     for (const auto& f : files) {
         REQUIRE(f.find(".log") == std::string::npos);
     }
@@ -118,7 +120,7 @@ TEST_CASE("FileScanner - complex exclude patterns", "[FileScanner]") {
     createTestDir(testDir);
     
     auto files = FileScanner::scanDirectory(testDir, {"build/*", "node_modules/*", "*.log"});
-    REQUIRE(files.size() == 4); // main.cpp, src/lib/helper.cpp, include/header.hpp, config.json
+    REQUIRE(files.size() == 4); // source files, header, and config remain
     
     cleanupTestDir(testDir);
 }
@@ -129,7 +131,7 @@ TEST_CASE("FileScanner - exclude .cpp files", "[FileScanner]") {
     createTestDir(testDir);
     
     auto files = FileScanner::scanDirectory(testDir, {"*.cpp"});
-    REQUIRE(files.size() == 5); // All except main.cpp (1) and helper.cpp (1) = 7-2=5
+    REQUIRE(files.size() == 6); // All except main.cpp and helper.cpp
     
     cleanupTestDir(testDir);
 }
@@ -175,6 +177,21 @@ TEST_CASE("FileScanner - exclude pattern no match", "[FileScanner]") {
     REQUIRE(files.size() == 1);
     
     fs::remove(testDir + "/file.txt");
+    fs::remove(testDir);
+}
+
+TEST_CASE("FileScanner - glob metacharacters are treated literally", "[FileScanner]") {
+    const std::string testDir = "test_literal_glob";
+    fs::create_directory(testDir);
+    std::ofstream(testDir + "/file[1].txt", std::ios::binary) << "literal";
+    std::ofstream(testDir + "/file1.txt", std::ios::binary) << "different";
+
+    const auto files = FileScanner::scanDirectory(testDir, {"file[1].txt"});
+    REQUIRE(files.size() == 1);
+    CHECK(files.front().find("file1.txt") != std::string::npos);
+
+    fs::remove(testDir + "/file[1].txt");
+    fs::remove(testDir + "/file1.txt");
     fs::remove(testDir);
 }
 
