@@ -14,27 +14,39 @@ jobs:
     steps:
     - uses: actions/checkout@v4
       with:
+        submodules: recursive
         fetch-depth: 0
+
+    - name: Validate release tag
+      env:
+        RELEASE_TAG: ${{ github.ref_name }}
+      run: |
+        if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "Release tags must use the stable vMAJOR.MINOR.PATCH format." >&2
+          exit 1
+        fi
 
     - name: Install Dependencies
       run: sudo apt-get update && sudo apt-get install -y libssl-dev libsqlite3-dev
 
     - name: Configure CMake
-      run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
+      run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
 
     - name: Build
       run: cmake --build build --config Release
 
+    - name: Run tests
+      run: ctest --test-dir build --output-on-failure
+
     - name: Prepare release artifacts
+      id: prepare
       working-directory: build
       run: |
-        VERSION="${GITHUB_REF_NAME#v}"
         mkdir -p release
-        cp fmpp "release/fmpp-${VERSION}-linux-amd64"
-        cp ../install.sh release/install.sh
-        chmod +x "release/fmpp-${VERSION}-linux-amd64" release/install.sh
-        cd release
-        sha256sum "fmpp-${VERSION}-linux-amd64" install.sh > "fmpp-${VERSION}-SHA256SUMS"
+        cp fmpp release/fmpp
+        chmod +x release/fmpp
+        SHA256=$(sha256sum release/fmpp | awk '{print $1}')
+        echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 
     - name: Generate changelog
       id: changelog
@@ -50,29 +62,29 @@ jobs:
         echo "EOF" >> "$GITHUB_OUTPUT"
 
     - name: Publish release
+      env:
+        RELEASE_TAG: ${{ github.ref_name }}
+        REPOSITORY: ${{ github.repository }}
+        CHANGELOG: ${{ steps.changelog.outputs.log }}
+        BINARY_SHA256: ${{ steps.prepare.outputs.sha256 }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       working-directory: build/release
       run: |
-        VERSION="${GITHUB_REF_NAME#v}"
+        cat > release-notes.md <<EOF
+        ### Changes
 
-        gh release create "${{ github.ref_name }}" \
-          fmpp-${VERSION}-linux-amd64 \
-          install.sh \
-          fmpp-${VERSION}-SHA256SUMS \
-          --title "FMPP ${{ github.ref_name }}" \
-          --notes "### Changes
+        $CHANGELOG
 
-        ${{ steps.changelog.outputs.log }}
+        ### Binary checksum
+
+        SHA-256 (fmpp): \`$BINARY_SHA256\`
 
         ### Install
 
         \`\`\`bash
-        curl -sL https://github.com/${{ github.repository }}/releases/latest/download/install.sh | bash -s -- install --system
+        curl --fail --location --show-error https://raw.githubusercontent.com/$REPOSITORY/$RELEASE_TAG/install.sh | bash -s -- install --system
         \`\`\`
-
-        ### Verify
-
-        \`\`\`bash
-        sha256sum -c fmpp-${VERSION}-SHA256SUMS
-        \`\`\`"
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        EOF
+        gh release create "$RELEASE_TAG" fmpp \
+          --title "FMPP $RELEASE_TAG" \
+          --notes-file release-notes.md

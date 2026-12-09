@@ -18,6 +18,7 @@ OWNER="nathansandev"
 REPO="fmpp"
 RELEASES_API="https://api.github.com/repos/$OWNER/$REPO/releases/latest"
 DOWNLOAD_BASE="https://github.com/$OWNER/$REPO/releases/latest/download"
+RAW_BASE="https://raw.githubusercontent.com/$OWNER/$REPO"
 
 # Build configuration
 INSTALL_PREFIX="/usr/local"
@@ -51,8 +52,8 @@ Commands:
   uninstall        Uninstall FMPP
 
 Installation Modes:
-  --system         Install system-wide (uses sudo, installs to /usr/local/bin)
-  --user           Install for current user (default; installs to \$HOME/.local/bin)
+  --system         Install system-wide and install a disabled systemd unit
+  --user           Install for current user (default; no system service)
 
 Examples:
   # Download and install system-wide (default)
@@ -255,44 +256,115 @@ install_from_download() {
         mkdir -p "$INSTALL_DIR" || check_status "Creating user install directory $INSTALL_DIR"
     fi
 
-    # Resolve the versioned binary name from the latest release
+    # Resolve the release version and binary digest from GitHub's release metadata.
     echo -e "${YELLOW}Querying latest release from GitHub...${NC}"
     RELEASE_JSON=$(curl --fail --location --silent --show-error "$RELEASES_API") || check_status "Querying latest GitHub release"
-    BINARY_NAME=$(printf '%s\n' "$RELEASE_JSON" | grep -oP '"name":\s*"fmpp-[0-9]+\.[0-9]+\.[0-9]+-linux-amd64"' | head -1 | grep -oP 'fmpp-[0-9]+\.[0-9]+\.[0-9]+-linux-amd64')
-
-    if [ -z "$BINARY_NAME" ]; then
-        echo -e "${RED}Error: Could not find a release binary for your platform.${NC}"
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo -e "${RED}Error: python3 is required to read release metadata and verify the binary.${NC}"
         exit 1
     fi
 
-    DOWNLOAD_URL="$DOWNLOAD_BASE/$BINARY_NAME"
-    VERSION="${BINARY_NAME#fmpp-}"
-    VERSION="${VERSION%-linux-amd64}"
-    CHECKSUMS_NAME="fmpp-${VERSION}-SHA256SUMS"
+    RELEASE_INFO=$(python3 -c 'import json, re, sys
+release = json.load(sys.stdin)
+assets = release.get("assets", [])
+asset = next((item for item in assets if item.get("name") == "fmpp"), None)
+if asset is None:
+    asset = next((item for item in assets if re.fullmatch(r"fmpp-[0-9]+\.[0-9]+\.[0-9]+-linux-amd64", item.get("name", ""))), None)
+if asset is None:
+    raise SystemExit("Release does not contain the fmpp binary asset")
+print(release.get("tag_name", ""))
+print(asset.get("name", ""))
+print(asset.get("digest", ""))' <<< "$RELEASE_JSON") || check_status "Reading release metadata"
+    RELEASE_TAG="$(printf '%s\n' "$RELEASE_INFO" | sed -n '1p')"
+    BINARY_ASSET="$(printf '%s\n' "$RELEASE_INFO" | sed -n '2p')"
+    BINARY_DIGEST="$(printf '%s\n' "$RELEASE_INFO" | sed -n '3p')"
+    if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo -e "${RED}Error: Latest release has an unsupported version tag: $RELEASE_TAG${NC}"
+        exit 1
+    fi
+    EXPECTED_SHA256="${BINARY_DIGEST#sha256:}"
+    if [[ ! "$EXPECTED_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]; then
+        echo -e "${RED}Error: GitHub did not provide a valid SHA-256 digest for the fmpp binary.${NC}"
+        exit 1
+    fi
+
+    DOWNLOAD_URL="$DOWNLOAD_BASE/$BINARY_ASSET"
     DOWNLOAD_DIR=$(mktemp -d) || check_status "Creating temporary download directory"
-    trap 'rm -f "$DOWNLOAD_DIR"/*; rmdir "$DOWNLOAD_DIR"' EXIT
-    echo -e "${YELLOW}Downloading $BINARY_NAME...${NC}"
-    curl --fail --location --silent --show-error -o "$DOWNLOAD_DIR/$BINARY_NAME" "$DOWNLOAD_URL" || check_status "Downloading FMPP"
-    curl --fail --location --silent --show-error -o "$DOWNLOAD_DIR/$CHECKSUMS_NAME" "$DOWNLOAD_BASE/$CHECKSUMS_NAME" || check_status "Downloading release checksums"
-    CHECKSUM_ENTRY=$(grep -E "  ${BINARY_NAME}$" "$DOWNLOAD_DIR/$CHECKSUMS_NAME" | head -1)
-    if [ -z "$CHECKSUM_ENTRY" ] || ! (cd "$DOWNLOAD_DIR" && printf '%s\n' "$CHECKSUM_ENTRY" | sha256sum --check --status -); then
+    trap 'rm -rf "$DOWNLOAD_DIR"' EXIT
+    echo -e "${YELLOW}Downloading FMPP $RELEASE_TAG...${NC}"
+    curl --fail --location --silent --show-error -o "$DOWNLOAD_DIR/fmpp" "$DOWNLOAD_URL" || check_status "Downloading FMPP"
+    if ! (cd "$DOWNLOAD_DIR" && printf '%s  %s\n' "$EXPECTED_SHA256" fmpp | sha256sum --check --status -); then
         echo -e "${RED}Error: Release checksum verification failed.${NC}"
         exit 1
     fi
-    chmod +x "$DOWNLOAD_DIR/$BINARY_NAME" || check_status "Setting executable permission"
+    chmod +x "$DOWNLOAD_DIR/fmpp" || check_status "Setting executable permission"
 
     # Install as 'fmpp'
     if [ "$USE_SUDO" -eq 1 ]; then
-        sudo install -m 0755 "$DOWNLOAD_DIR/$BINARY_NAME" "$INSTALL_DIR/fmpp" || check_status "Installing binary in $INSTALL_DIR"
+        sudo install -m 0755 "$DOWNLOAD_DIR/fmpp" "$INSTALL_DIR/fmpp" || check_status "Installing binary in $INSTALL_DIR"
     else
-        install -m 0755 "$DOWNLOAD_DIR/$BINARY_NAME" "$INSTALL_DIR/fmpp" || check_status "Installing binary in $INSTALL_DIR"
+        install -m 0755 "$DOWNLOAD_DIR/fmpp" "$INSTALL_DIR/fmpp" || check_status "Installing binary in $INSTALL_DIR"
         add_local_bin_to_path
     fi
 
     ensure_default_config
+    install_system_service
 
     echo -e "${GREEN}✓ FMPP installed successfully in $INSTALL_DIR!${NC}"
     echo -e "${BLUE}Run 'fmpp --help' for usage instructions.${NC}"
+}
+
+# System installs include the service unit but leave it disabled until the user
+# configures a monitoring directory and explicitly enables it.
+install_system_service() {
+    if [ "$USE_SUDO" -ne 1 ]; then
+        return
+    fi
+
+    echo -e "${YELLOW}Installing the systemd unit (disabled by default)...${NC}"
+    local service_was_enabled=false
+    if command -v systemctl >/dev/null 2>&1 && sudo systemctl is-enabled --quiet fmpp.service; then
+        service_was_enabled=true
+    fi
+    if ! id -u fmppuser >/dev/null 2>&1; then
+        sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin --home-dir "$DATA_DIR" fmppuser || check_status "Creating the fmppuser service account"
+    fi
+
+    local unit_file
+    unit_file=$(mktemp) || check_status "Creating temporary service unit"
+    if [ "$BUILD_FROM_SOURCE" = true ] && [ -f "$SOURCE_DIR/sample/fmpp.service" ]; then
+        cp "$SOURCE_DIR/sample/fmpp.service" "$unit_file" || check_status "Preparing service unit"
+    else
+        local service_ref="${RELEASE_TAG:-main}"
+        curl --fail --location --silent --show-error \
+            -o "$unit_file" "$RAW_BASE/$service_ref/sample/fmpp.service" || check_status "Downloading service unit"
+    fi
+    sudo install -m 0644 "$unit_file" /etc/systemd/system/fmpp.service || check_status "Installing systemd unit"
+    rm -f "$unit_file"
+
+    if command -v systemctl >/dev/null 2>&1 && sudo systemctl daemon-reload; then
+        if sudo systemctl is-active --quiet fmpp.service; then
+            sudo systemctl restart fmpp.service || check_status "Restarting the active FMPP service"
+        fi
+    else
+        echo -e "${YELLOW}The unit is installed. Reload systemd with 'sudo systemctl daemon-reload' before enabling it.${NC}"
+    fi
+    if [ "$service_was_enabled" = true ]; then
+        echo -e "${GREEN}Systemd unit updated; its existing enabled state was preserved.${NC}"
+    else
+        echo -e "${GREEN}Systemd unit installed and left disabled. Configure monitor_dir, then enable it with 'sudo systemctl enable --now fmpp.service'.${NC}"
+    fi
+}
+
+remove_system_service() {
+    if [ "$USE_SUDO" -ne 1 ]; then
+        return
+    fi
+    sudo systemctl disable --now fmpp.service >/dev/null 2>&1 || true
+    sudo rm -f /etc/systemd/system/fmpp.service
+    if command -v systemctl >/dev/null 2>&1; then
+        sudo systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
 }
 
 # Create a safe, editable config only when the user does not already have one.
@@ -374,6 +446,7 @@ install_from_source() {
     fi
 
     ensure_default_config
+    install_system_service
 
     # Verify installation
     if command -v fmpp >/dev/null 2>&1; then
@@ -401,6 +474,7 @@ uninstall_fmpp() {
 
     # Remove binary
     if [ "$USE_SUDO" -eq 1 ]; then
+        remove_system_service
         sudo rm -f "$INSTALL_DIR/fmpp" || check_status "Removing binary from $INSTALL_DIR"
         # Also check standard system location
         sudo rm -f "$INSTALL_PREFIX/bin/fmpp"

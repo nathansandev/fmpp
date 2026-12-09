@@ -3,7 +3,6 @@ name: Build
 on:
   push:
     branches: [ "main" ]
-    tags: [ "v*" ]
   pull_request:
     branches: [ "main" ]
 
@@ -25,12 +24,3 @@ jobs:
 
     - name: Build
       run: cmake --build build --config Release
-
-    - name: Upload release assets
-      if: startsWith(github.ref, 'refs/tags/')
-      uses: actions/upload-artifact@v4
-      with:
-        name: release-assets
-        path: |
-          build/fmpp
-          install.sh

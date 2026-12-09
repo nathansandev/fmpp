@@ -56,6 +56,8 @@ sudo cmake --install build
 
 The executable uses CMake's install bindir. The system config is installed under `/etc/fmpp` by default. Override that path at configure time with `-DFMPP_SYSCONFDIR=/path`. The system config's default database is `/var/lib/fmpp/fmpp.db`; create that directory with suitable permissions before running the executable directly. The sample systemd unit creates it through `StateDirectory=fmpp`.
 
+Direct CMake installation does not create the `fmppuser` account or install the systemd unit. For a system install that includes the disabled unit and account, use `./install.sh --build install --system` from the repository root.
+
 Set `-DCMAKE_INSTALL_PREFIX=/opt/fmpp` to change the executable prefix. This does not change the system configuration directory unless `FMPP_SYSCONFDIR` is also set.
 
 ## Versioning and release artifacts
@@ -71,10 +73,20 @@ CMake derives version metadata from Git tags at configure time:
 
 The binary reports its embedded version, commit, and build date with `fmpp --version`. `scripts/generate_version.sh` remains available for generating the legacy `build/version.h` and `build/version.txt` files.
 
-The release workflow publishes a Linux x86_64 binary, installer, and SHA-256 checksums. Create local release artifacts with:
+The release workflow publishes one Linux x86_64 binary named `fmpp`. Its SHA-256 digest is shown in the release notes and available through GitHub's release API. Create a local release binary with:
 
 ```bash
 cmake --build build --target release
 ```
 
-The artifacts are written under `build/release/`.
+The binary is written to `build/release/fmpp`.
+
+To publish a GitHub Release, commit and push the release changes, create a stable `vMAJOR.MINOR.PATCH` tag on that commit, and push the tag:
+
+```bash
+git tag v1.2.3
+git push origin main
+git push origin v1.2.3
+```
+
+The release workflow rejects other tag formats, runs the test suite on the tagged commit, builds the binary, and publishes the release with generated notes and the binary digest. GitHub releases include only the `fmpp` binary as an uploaded asset. The repository installer is fetched from the tagged source tree and downloads the latest release binary.

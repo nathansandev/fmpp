@@ -260,47 +260,12 @@ add_custom_target(version
 )
 
 # =============================================================================
-# Release target (create versioned release artifacts)
+# Release target (create a single-binary local release package)
 # =============================================================================
-
-# Detect platform for release naming
-if(UNIX)
-    if(APPLE)
-        set(RELEASE_PLATFORM "darwin")
-    else()
-        set(RELEASE_PLATFORM "linux")
-    endif()
-else()
-    set(RELEASE_PLATFORM "windows")
-endif()
-
-# Detect architecture
-if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-    if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|ARM64")
-        set(RELEASE_ARCH "arm64")
-    else()
-        set(RELEASE_ARCH "amd64")
-    endif()
-else()
-    set(RELEASE_ARCH "386")
-endif()
-
-# Create release directory
-set(RELEASE_DIR ${CMAKE_BINARY_DIR}/release)
-file(MAKE_DIRECTORY ${RELEASE_DIR})
-
-# Parse version for filename (remove special characters)
-string(REPLACE "-dev+${FMPP_VERSION_BUILD_METADATA}" "" RELEASE_VERSION_BASE "${FMPP_VERSION_SHORT}")
-set(RELEASE_BINARY_NAME "fmpp-${RELEASE_VERSION_BASE}-${RELEASE_PLATFORM}-${RELEASE_ARCH}")
-set(RELEASE_INSTALLER_NAME "fmpp-${RELEASE_VERSION_BASE}-install.sh")
-set(RELEASE_CHECKSUMS_NAME "fmpp-${RELEASE_VERSION_BASE}-SHA256SUMS")
 
 # Release target
 add_custom_target(release
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${RELEASE_DIR}
-    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/fmpp ${RELEASE_DIR}/${RELEASE_BINARY_NAME}
-    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/install.sh ${RELEASE_DIR}/${RELEASE_INSTALLER_NAME}
-    COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/create_release.sh
+    COMMAND ${CMAKE_COMMAND} -E env "FMPP_BUILD_DIR=${CMAKE_BINARY_DIR}" bash ${CMAKE_SOURCE_DIR}/scripts/create_release.sh
     DEPENDS fmpp
     COMMENT "Creating release artifacts"
 )
@@ -315,7 +280,7 @@ message(STATUS "============================================")
 message(STATUS "Build type:     ${CMAKE_BUILD_TYPE}")
 message(STATUS "Install prefix: ${CMAKE_INSTALL_PREFIX}")
 message(STATUS "Build tests:    ${BUILD_TESTS}")
-message(STATUS "Platform:       ${RELEASE_PLATFORM}-${RELEASE_ARCH}")
+message(STATUS "Platform:       ${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
 message(STATUS "============================================")
 message(STATUS "")
 message(STATUS "Common commands:")

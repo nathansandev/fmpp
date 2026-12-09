@@ -95,13 +95,9 @@ The version, commit SHA, and build date are injected as compile definitions and 
 
 ## Build Artifacts
 
-Release builds produce versioned artifacts in `build/release/`:
+Local release builds produce one executable in `build/release/`. GitHub Releases attach one binary asset named `fmpp`; the version is identified by the release tag and the binary's `--version` output.
 
-| File | Naming convention |
-|------|-------------------|
-| Binary | `fmpp-{VERSION}-linux-amd64` |
-| Installer | `fmpp-{VERSION}-install.sh` |
-| Checksums | `fmpp-{VERSION}-SHA256SUMS` |
+The release notes display the binary's SHA-256 digest. GitHub's release API also provides the asset digest used by the installer to verify the download.
 
 ## Dependencies
 

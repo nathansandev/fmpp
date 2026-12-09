@@ -18,7 +18,7 @@ StateDirectoryMode=0750
 
 Systemd creates `/var/lib/fmpp` and assigns it to the configured service account before starting the process. The monitoring directory is configured in `/etc/fmpp/fmpp.conf` and must be readable and traversable by that account. The unit does not configure a reload signal because the application does not implement reload handling.
 
-The service file is installed manually under `/etc/systemd/system/fmpp.service`; neither the installer nor CMake installs or enables it automatically.
+The system-mode `install.sh` installer creates the `fmppuser` service account, installs the unit under `/etc/systemd/system/fmpp.service`, and reloads systemd. It does not enable the service. Configure `monitor_dir` and permissions before running `sudo systemctl enable --now fmpp.service`. User-mode installs do not install a system service. Direct CMake installation remains a lower-level path and does not install the service unit.
 
 ## Installer paths
 

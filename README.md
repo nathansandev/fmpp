@@ -44,14 +44,14 @@ Prebuilt releases target Linux x86_64.
 
 ## Install
 
-Install the latest prebuilt binary for Linux x86_64:
+Install the latest prebuilt binary for Linux x86_64 with the repository installer:
 
 ```bash
-curl --fail --location --show-error https://github.com/nathansandev/fmpp/releases/latest/download/install.sh \
+curl --fail --location --show-error https://raw.githubusercontent.com/nathansandev/fmpp/main/install.sh \
   | bash -s -- install --user
 ```
 
-Use `--system` for a system-wide installation. The installer creates a config file if one does not already exist. Set `monitor_dir` in that file before using `fmpp monitor` without a directory argument.
+Use `--system` for a system-wide installation. It creates a config if one does not exist and installs the systemd unit in a disabled state. Configure `monitor_dir` before enabling the service. The user-local install creates a config but does not install a system service.
 
 Build and install from a checkout:
 
@@ -61,7 +61,7 @@ cd fmpp
 ./install.sh --build install --user
 ```
 
-The installer can install build dependencies on Debian/Ubuntu, Fedora, Arch, and openSUSE. To build manually, see [dev/docs/build.md](dev/docs/build.md).
+The installer can install build dependencies on Debian/Ubuntu, Fedora, Arch, and openSUSE. Prebuilt installation also requires `curl`, `python3`, and `sha256sum`. To build manually, see [dev/docs/build.md](dev/docs/build.md).
 
 ## Quick start
 
@@ -133,11 +133,15 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-To install the binary and system config with CMake, use `sudo cmake --install build`. The system config is installed under `/etc/fmpp`; create `/var/lib/fmpp` with suitable permissions before using its default database path outside systemd. For manual installation and build targets, see the [build guide](dev/docs/build.md).
+To install the binary and system config with CMake, use `sudo cmake --install build`. The system config is installed under `/etc/fmpp`; create `/var/lib/fmpp` with suitable permissions before using its default database path outside systemd. Direct CMake installation does not install the systemd unit; use `./install.sh --build install --system` for a system install that includes the disabled unit. For build targets, see the [build guide](dev/docs/build.md).
+
+## Releases
+
+Pushing a stable `vMAJOR.MINOR.PATCH` tag runs the release workflow. It tests the tagged commit and publishes one Linux x86_64 binary asset named `fmpp`; the SHA-256 digest appears in the release notes. The installer script stays in the repository and downloads the binary from the latest release.
 
 ## Run with systemd
 
-FMPP includes an example unit at [sample/fmpp.service](sample/fmpp.service). Configure the monitoring directory and service account permissions before enabling the service. Follow the [systemd service guide](docs/service.md).
+The system installer includes the unit at [sample/fmpp.service](sample/fmpp.service) and leaves it disabled. Configure the monitoring directory and service account permissions, then enable it if needed. Follow the [systemd service guide](docs/service.md).
 
 ## Uninstall
 
@@ -147,4 +151,4 @@ Remove the executable while keeping the config and stored database:
 ./install.sh uninstall --user
 ```
 
-Use `--system` for a system installation. Add `--purge` only if you also want to permanently remove FMPP's config and stored data.
+Use `--system` for a system installation. System uninstall also stops and removes the service unit. Add `--purge` only if you also want to permanently remove FMPP's config and stored data.

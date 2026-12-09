@@ -1,14 +1,8 @@
 # Systemd Service Guide
 
-FMPP includes [a sample system service](../sample/fmpp.service) for continuously monitoring a configured directory. Set the target directory and service permissions before starting it.
+FMPP includes [a sample system service](../sample/fmpp.service) for continuously monitoring a configured directory. A system-mode installation installs the unit and creates its service account, but leaves the unit disabled. User-mode installs do not install a system service.
 
-## Configure the service account and target
-
-Create the unprivileged account used by the sample unit:
-
-```bash
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin --home-dir /var/lib/fmpp fmppuser
-```
+## Configure the monitoring target and access
 
 Edit `/etc/fmpp/fmpp.conf` and set `monitor_dir` to the directory to monitor. The service account must be able to traverse the directory and read its files. For example:
 
@@ -19,14 +13,13 @@ exclude=*.log,*.tmp,.git/*,build/*
 interval=60
 ```
 
-The sample unit uses systemd's `StateDirectory=fmpp` to create `/var/lib/fmpp` with ownership assigned to `fmppuser`.
+The installer creates the `fmppuser` account. The sample unit uses systemd's `StateDirectory=fmpp` to create `/var/lib/fmpp` with ownership assigned to that account.
 
 ## Install and start
 
-Install the unit under the local administrator unit directory, then enable it:
+The system installer places the unit at `/etc/systemd/system/fmpp.service` and reloads systemd. After configuring `monitor_dir` and directory permissions, enable the service:
 
 ```bash
-sudo install -m 0644 sample/fmpp.service /etc/systemd/system/fmpp.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now fmpp.service
 sudo systemctl status fmpp.service
@@ -82,6 +75,8 @@ sudo systemctl restart fmpp.service
 ```
 
 ## Remove the service
+
+`install.sh uninstall --system` disables and removes the unit while preserving configuration and monitoring data. To remove a unit installed manually or by another method, run:
 
 ```bash
 sudo systemctl disable --now fmpp.service
