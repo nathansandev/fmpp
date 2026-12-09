@@ -1,6 +1,8 @@
-# Build Guide
+# Build and release guide
 
 FMPP uses CMake and requires CMake 3.16 or newer, a C++17-capable compiler, OpenSSL development files, and SQLite 3.24 or newer development files.
+
+See the [architecture guide](architecture.md) for implementation details and the [systemd reference](systemd.md) for service internals. For everyday use, see the [user documentation](../../docs/README.md).
 
 ## Build and test
 
@@ -73,7 +75,7 @@ CMake derives version metadata from Git tags at configure time:
 
 The binary reports its embedded version, commit, and build date with `fmpp --version`. `scripts/generate_version.sh` remains available for generating the legacy `build/version.h` and `build/version.txt` files.
 
-The release workflow publishes one Linux x86_64 binary named `fmpp`. Its SHA-256 digest is shown in the release notes and available through GitHub's release API. Create a local release binary with:
+Create a local release binary with:
 
 ```bash
 cmake --build build --target release
@@ -89,4 +91,4 @@ git push origin main
 git push origin v1.2.3
 ```
 
-The release workflow rejects other tag formats, runs the test suite on the tagged commit, builds the binary, and publishes the release with generated notes and the binary digest. GitHub releases include only the `fmpp` binary as an uploaded asset. The repository installer is fetched from the tagged source tree and downloads the latest release binary.
+The release workflow rejects other tag formats, runs the test suite on the tagged commit, builds the binary, and uploads the Linux x86_64 executable `fmpp` and its checksum file `fmpp.sha256`. Run `sha256sum -c fmpp.sha256` from the directory containing both downloads to verify the binary manually. The release notes link to the installer script at the release tag. That script selects the latest release at runtime and verifies the executable against its GitHub asset digest.

@@ -80,47 +80,4 @@ CLI Input
 
 History is stored in the same local SQLite database as file state. It has no automatic retention policy and is not tamper-evident. Treat it as useful operational history, not as a secure audit log. Deletions are inferred only after a successful full scan; inaccessible or interrupted scans do not mark unseen paths deleted.
 
-## Version System
-
-Versions are derived from Git tags at build time via CMake functions:
-
-| State | Format | Example |
-|-------|--------|---------|
-| Exact tag | `vMAJOR.MINOR.PATCH` | `v1.2.3` |
-| After tag | `vMAJOR.MINOR.PATCH-dev+COUNT.SHA` | `v1.2.3-dev+5.be9c881` |
-| No tags | `v0.0.0-dev+COUNT.SHA` | `v0.0.0-dev+19.be9c881` |
-| No Git repo | `v0.0.0` | `v0.0.0` |
-
-The version, commit SHA, and build date are injected as compile definitions and reported by `fmpp --version`.
-
-## Build Artifacts
-
-Local release builds produce one executable in `build/release/`. GitHub Releases attach one binary asset named `fmpp`; the version is identified by the release tag and the binary's `--version` output.
-
-The release notes display the binary's SHA-256 digest. GitHub's release API also provides the asset digest used by the installer to verify the download.
-
-## Dependencies
-
-| Library | Purpose | Package (Debian) |
-|---------|---------|------------------|
-| OpenSSL | SHA-256 hashing | `libssl-dev` |
-| SQLite3 | Embedded database | `libsqlite3-dev` |
-| Catch2 | Test framework (submodule) | `external/Catch2` |
-
-## Project Layout
-
-```
-fmpp/
-├── src/                 Application source code
-├── tests/               Catch2 test suite
-├── scripts/             Version generation and release scripts
-├── sample/              Sample systemd service file
-├── external/            Third-party submodules (Catch2)
-├── docs/                User documentation
-├── dev/docs/            Developer documentation
-├── build/               Build output (gitignored)
-├── CMakeLists.txt       Build configuration
-├── install.sh           Unified install/uninstall script
-├── fmpp.conf            Default configuration file
-└── LICENSE              GPL-3.0
-```
+See the [build guide](build.md) for dependencies, version metadata, and release packaging.

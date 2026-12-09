@@ -15,7 +15,7 @@ interval=60
 
 The installer creates the `fmppuser` account. The sample unit uses systemd's `StateDirectory=fmpp` to create `/var/lib/fmpp` with ownership assigned to that account.
 
-## Install and start
+## Enable and start
 
 The system installer places the unit at `/etc/systemd/system/fmpp.service` and reloads systemd. After configuring `monitor_dir` and directory permissions, enable the service:
 
@@ -31,31 +31,11 @@ Follow logs with:
 journalctl -u fmpp.service -f
 ```
 
-The service polls the configured directory at the selected interval and records detected additions, modifications, deletions, and reappearances in SQLite event history. Review a modification with `check` or `history`; then run `fmpp accept <path>` to approve the observed content. Deletions are recorded only after a scan completes successfully. The history is local operational history and is not tamper-evident.
+Use the same system configuration and service account when reviewing its event history:
 
-## Service unit
-
-The sample unit runs the installed binary as `fmppuser` and uses `/var/lib/fmpp` for its working directory and database state:
-
-```ini
-[Unit]
-Description=File Monitoring and Protection Service
-After=local-fs.target
-
-[Service]
-ExecStart=/usr/local/bin/fmpp --config /etc/fmpp/fmpp.conf monitor
-Restart=on-failure
-User=fmppuser
-Group=fmppuser
-WorkingDirectory=/var/lib/fmpp
-StateDirectory=fmpp
-StateDirectoryMode=0750
-
-[Install]
-WantedBy=multi-user.target
+```bash
+sudo -u fmppuser /usr/local/bin/fmpp --config /etc/fmpp/fmpp.conf history
 ```
-
-If FMPP is installed outside `/usr/local/bin`, update `ExecStart` to the installed binary path. If the selected monitoring directory is restricted, grant the service account read and directory traversal access only where needed.
 
 ## Manage the service
 
@@ -82,7 +62,6 @@ sudo systemctl restart fmpp.service
 sudo systemctl disable --now fmpp.service
 sudo rm /etc/systemd/system/fmpp.service
 sudo systemctl daemon-reload
-sudo systemctl reset-failed
 ```
 
-Removing the unit does not remove the config or database. Use `fmpp reset` if you want to delete stored file records and event history; that command permanently clears all monitoring state.
+The manual steps above preserve the configuration and database.

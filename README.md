@@ -124,20 +124,9 @@ interval=60
 
 The built-in interval is 60 seconds. Command-line `--db` overrides the configured database path; `--exclude` patterns are added to configured exclusions; `--interval` overrides the interval for `monitor`. See the [configuration reference](docs/configuration.md) for details.
 
-## Build and test
+## Development
 
-```bash
-git submodule update --init --recursive
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
-```
-
-To install the binary and system config with CMake, use `sudo cmake --install build`. The system config is installed under `/etc/fmpp`; create `/var/lib/fmpp` with suitable permissions before using its default database path outside systemd. Direct CMake installation does not install the systemd unit; use `./install.sh --build install --system` for a system install that includes the disabled unit. For build targets, see the [build guide](dev/docs/build.md).
-
-## Releases
-
-Pushing a stable `vMAJOR.MINOR.PATCH` tag runs the release workflow. It tests the tagged commit and publishes a Linux x86_64 binary asset named `fmpp` and a `fmpp.sha256` checksum file. The installer script stays in the repository and downloads and verifies the binary from the latest release.
+See the [developer documentation](dev/docs/build.md) for building, testing, and publishing releases.
 
 ## Run with systemd
 

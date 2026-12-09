@@ -2,8 +2,6 @@
 
 FMPP monitors directories by polling them for changes. The config file sets the directory to monitor, scan exclusions, polling interval, and the SQLite database path for file state and event history.
 
-The database stores trusted SHA-256 values, the latest file observations, presence status, and change events. When a file changes, its trusted value stays the same until you approve the new content with `fmpp accept`. FMPP records deletions only after a full scan succeeds; excluded files are preserved. See the [command reference](commands.md) for details on `accept`, `history`, and `reset`.
-
 ## Config file discovery
 
 When `--config` is not provided, FMPP uses the first existing file in this order:
