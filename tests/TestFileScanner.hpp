@@ -69,7 +69,8 @@ TEST_CASE("FileScanner - exclude build/*", "[FileScanner]") {
     auto files = FileScanner::scanDirectory(testDir, {"build/*"});
     REQUIRE(files.size() == 7);
     for (const auto& f : files) {
-        REQUIRE(f.find("/build/") == std::string::npos);
+        const auto relativePath = fs::relative(f, testDir).generic_string();
+        REQUIRE(relativePath.rfind("build/", 0) != 0);
     }
     
     cleanupTestDir(testDir);
