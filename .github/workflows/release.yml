@@ -44,7 +44,7 @@ jobs:
         mkdir -p release
         cp fmpp release/fmpp
         chmod +x release/fmpp
-        (cd release && sha256sum fmpp > SHA256SUMS)
+        (cd release && sha256sum fmpp > fmpp.sha256)
 
     - name: Generate changelog
       id: changelog
@@ -72,16 +72,12 @@ jobs:
 
         $CHANGELOG
 
-        ### Verify the binary
-
-        Download \`fmpp\` and \`SHA256SUMS\`, then run \`sha256sum -c SHA256SUMS\` in the same directory.
-
         ### Install
 
         \`\`\`bash
         curl -fsSL https://raw.githubusercontent.com/$REPOSITORY/$RELEASE_TAG/install.sh | bash -s -- install --system
         \`\`\`
         EOF
-        gh release create "$RELEASE_TAG" fmpp SHA256SUMS \
+        gh release create "$RELEASE_TAG" fmpp fmpp.sha256 \
           --title "FMPP $RELEASE_TAG" \
           --notes-file release-notes.md
